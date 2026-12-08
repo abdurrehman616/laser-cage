@@ -74,10 +74,20 @@ class Room {
     if (this.code) { if (!this.host) this.host = c; this.broadcastRoom(); return; }   // private: the host decides when to start
     this.broadcastQueue(); if (this.lobby.length >= MAX_HUMANS) this.start();
   }
+  /** Everyone's colour, made unique the same way the match does it, so the room list matches the match. */
+  lobbyColors() {
+    const used = new Set<string>();
+    return this.lobby.map(c => {
+      let color = c.color;
+      if (used.has(color.toLowerCase()) || !/^#[0-9a-f]{6}$/i.test(color)) color = SEAT_COLORS.find(x => !used.has(x.toLowerCase()))!;
+      used.add(color.toLowerCase()); return color;
+    });
+  }
   broadcastRoom() {
     if (!this.code) return;
+    const colors = this.lobbyColors();
     for (const c of this.lobby) send(c, { t: 'room', code: this.code, host: c === this.host, bots: this.fillBots, max: MAX_HUMANS,
-      players: this.lobby.map(x => ({ name: x.name, color: x.color, host: x === this.host, you: x === c })) });
+      players: this.lobby.map((x, i) => ({ name: x.name, color: colors[i], host: x === this.host, you: x === c })) });
   }
   /** quit = they tapped QUIT (a bot takes over now); otherwise the connection dropped (they may come back). */
   remove(c: Client, quit = false) {

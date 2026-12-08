@@ -475,3 +475,4 @@ button.coins { cursor: pointer; color: inherit; }
 .boostnow { padding: 8px 12px; border: 3px dashed #3fae5a; border-radius: 13px; text-align: center; font-family: var(--f-display); font-size: 14px; color: #c9ffd5; text-shadow: var(--stroke); }
 .boostnow b { font-weight: 400; color: #7dff9b; }
 .boostnote { margin: -4px 0 0; text-align: center; font-family: var(--f-display); font-size: 14px; color: #7dff9b; text-shadow: var(--stroke); letter-spacing: .04em; }
+.toggle.locked { opacity: .55; pointer-events: none; }
