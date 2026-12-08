@@ -30,11 +30,13 @@ export const LASER = {
 // Tutorial (first match) runs slower so new players can read the coach
 export const TUTORIAL_TIMING = { intro: 3.2, hideFirst: 11, hide: 7 };
 
+// Balanced (v0.10) so a good match pays ~30-70 coins: a 600-coin item takes about 10-15 matches,
+// the 3,600-coin ones a few weeks of play. Boosters and gems are the shortcut.
 export const REWARDS = {
-  perRoundSurvived: 10,
-  perKill: 15,
-  win: 60,
-  perMatch: 5,       // just for playing
+  perRoundSurvived: 6,
+  perKill: 10,
+  win: 40,
+  perMatch: 3,       // just for playing
 };
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -77,45 +79,45 @@ export const ITEMS: Item[] = [
   // Lasers
   { id: 'laser_crimson', slot: 'laser', name: 'Crimson', price: 0, color: '#ff4d6d' },
   { id: 'laser_amber',   slot: 'laser', name: 'Amber',   price: 0, color: '#ffb547' },
-  { id: 'laser_mint',    slot: 'laser', name: 'Mint',    price: 200, color: '#5ef0c0' },
-  { id: 'laser_ice',     slot: 'laser', name: 'Ice',     price: 200, color: '#7fb8ff' },
-  { id: 'laser_plasma',  slot: 'laser', name: 'Plasma',  price: 500, color: '#e3a2ff' },
-  { id: 'laser_solar',   slot: 'laser', name: 'Solar',   price: 800, color: '#fff27a' },
+  { id: 'laser_mint',    slot: 'laser', name: 'Mint',    price: 600, color: '#5ef0c0' },
+  { id: 'laser_ice',     slot: 'laser', name: 'Ice',     price: 600, color: '#7fb8ff' },
+  { id: 'laser_plasma',  slot: 'laser', name: 'Plasma',  price: 1500, color: '#e3a2ff' },
+  { id: 'laser_solar',   slot: 'laser', name: 'Solar',   price: 2400, color: '#fff27a' },
   { id: 'laser_rainbow', slot: 'laser', name: 'Rainbow', price: 0, gems: 150, color: '#ffffff', rainbow: true, premium: true },
   // Gun skins
   { id: 'gun_classic', slot: 'gun', name: 'Classic', price: 0,    gun: { body: '#14191e', metal: 0.5 } },
-  { id: 'gun_camo',    slot: 'gun', name: 'Camo',    price: 300,  gun: { body: '#4d6b35', metal: 0.1 }, unlockLevel: 4 },
-  { id: 'gun_candy',   slot: 'gun', name: 'Candy',   price: 400,  gun: { body: '#ff8fc8', metal: 0.2 } },
-  { id: 'gun_neon',    slot: 'gun', name: 'Neon',    price: 700,  gun: { body: '#1a2a3a', glow: '#3ff3ff', metal: 0.3 } },
-  { id: 'gun_gold',    slot: 'gun', name: 'Gold',    price: 1200, gun: { body: '#ffc93a', metal: 0.9 } },
+  { id: 'gun_camo',    slot: 'gun', name: 'Camo',    price: 900,  gun: { body: '#4d6b35', metal: 0.1 }, unlockLevel: 4 },
+  { id: 'gun_candy',   slot: 'gun', name: 'Candy',   price: 1200,  gun: { body: '#ff8fc8', metal: 0.2 } },
+  { id: 'gun_neon',    slot: 'gun', name: 'Neon',    price: 2100,  gun: { body: '#1a2a3a', glow: '#3ff3ff', metal: 0.3 } },
+  { id: 'gun_gold',    slot: 'gun', name: 'Gold',    price: 3600, gun: { body: '#ffc93a', metal: 0.9 } },
   { id: 'gun_dragon',  slot: 'gun', name: 'Dragon',  price: 0, gems: 200, gun: { body: '#b3122a', glow: '#ffb000', metal: 0.6 }, premium: true },
   // Outfits
   { id: 'fit_classic',   slot: 'outfit', name: 'Classic',   price: 0,    shirt: '#2f5fb3', pants: '#1f3554', trim: '#ffffff' },
-  { id: 'fit_desert',    slot: 'outfit', name: 'Desert',    price: 300,  shirt: '#c79a5b', pants: '#6b5232', trim: '#3b2d1c' },
-  { id: 'fit_ninja',     slot: 'outfit', name: 'Ninja',     price: 500,  shirt: '#1b1d22', pants: '#111216', trim: '#d6334f' },
-  { id: 'fit_cricket',   slot: 'outfit', name: 'Cricket Whites', price: 600, shirt: '#f2f2ec', pants: '#e4e4dc', trim: '#1a7a3c' },
+  { id: 'fit_desert',    slot: 'outfit', name: 'Desert',    price: 900,  shirt: '#c79a5b', pants: '#6b5232', trim: '#3b2d1c' },
+  { id: 'fit_ninja',     slot: 'outfit', name: 'Ninja',     price: 1500,  shirt: '#1b1d22', pants: '#111216', trim: '#d6334f' },
+  { id: 'fit_cricket',   slot: 'outfit', name: 'Cricket Whites', price: 1800, shirt: '#f2f2ec', pants: '#e4e4dc', trim: '#1a7a3c' },
   { id: 'fit_astro',     slot: 'outfit', name: 'Astronaut', price: 0, gems: 120, shirt: '#e8ecf0', pants: '#b9c2cb', trim: '#ff8a2a', premium: true },
   // Hats
   { id: 'hat_none',  slot: 'hat', name: 'No hat',   price: 0,    hat: 'none' },
-  { id: 'hat_cap',   slot: 'hat', name: 'Cap',      price: 250,  hat: 'cap', hatColor: '#d6334f' },
-  { id: 'hat_band',  slot: 'hat', name: 'Headband', price: 300,  hat: 'band', hatColor: '#ffb547' },
-  { id: 'hat_helmet',slot: 'hat', name: 'Helmet',   price: 700,  hat: 'helmet', hatColor: '#3d4a55' },
+  { id: 'hat_cap',   slot: 'hat', name: 'Cap',      price: 750,  hat: 'cap', hatColor: '#d6334f' },
+  { id: 'hat_band',  slot: 'hat', name: 'Headband', price: 900,  hat: 'band', hatColor: '#ffb547' },
+  { id: 'hat_helmet',slot: 'hat', name: 'Helmet',   price: 2100,  hat: 'helmet', hatColor: '#3d4a55' },
   { id: 'hat_crown', slot: 'hat', name: 'Crown',    price: 0, gems: 140, hat: 'crown', hatColor: '#ffd23f', premium: true },
   // Elimination effects (what your hits look like)
   { id: 'fx_spark',    slot: 'fx', name: 'Sparks',   price: 0,   fx: 'spark' },
-  { id: 'fx_confetti', slot: 'fx', name: 'Confetti', price: 400, fx: 'confetti', unlockLevel: 8 },
-  { id: 'fx_pixels',   slot: 'fx', name: 'Pixels',   price: 600, fx: 'pixels' },
-  { id: 'fx_smoke',    slot: 'fx', name: 'Smoke Puff', price: 600, fx: 'smoke' },
+  { id: 'fx_confetti', slot: 'fx', name: 'Confetti', price: 1200, fx: 'confetti', unlockLevel: 8 },
+  { id: 'fx_pixels',   slot: 'fx', name: 'Pixels',   price: 1800, fx: 'pixels' },
+  { id: 'fx_smoke',    slot: 'fx', name: 'Smoke Puff', price: 1800, fx: 'smoke' },
   { id: 'fx_coins',    slot: 'fx', name: 'Coin Rain', price: 0, gems: 180, fx: 'coins', premium: true },
   // Victory dances
   { id: 'dance_hop',    slot: 'dance', name: 'Hop',    price: 0,   dance: 'hop' },
-  { id: 'dance_spin',   slot: 'dance', name: 'Spin',   price: 400, dance: 'spin', unlockLevel: 10 },
-  { id: 'dance_wiggle', slot: 'dance', name: 'Wiggle', price: 500, dance: 'wiggle' },
+  { id: 'dance_spin',   slot: 'dance', name: 'Spin',   price: 1200, dance: 'spin', unlockLevel: 10 },
+  { id: 'dance_wiggle', slot: 'dance', name: 'Wiggle', price: 1500, dance: 'wiggle' },
   { id: 'dance_flip',   slot: 'dance', name: 'Backflip', price: 0, gems: 120, dance: 'flip', premium: true },
   // Floors
   { id: 'floor_steel', slot: 'floor', name: 'Steel Mesh', price: 0,    floor: { base: '#7d8a92', inner: '#aab4ba', mesh: '#24323a' } },
-  { id: 'floor_lava',  slot: 'floor', name: 'Lava Rock',  price: 800,  floor: { base: '#3b2622', inner: '#57352c', mesh: '#ff5a1f', glow: '#ff5a1f' } },
-  { id: 'floor_ice',   slot: 'floor', name: 'Ice Sheet',  price: 800,  floor: { base: '#9fd3e8', inner: '#d4f0fa', mesh: '#5a9bb8' } },
+  { id: 'floor_lava',  slot: 'floor', name: 'Lava Rock',  price: 2400,  floor: { base: '#3b2622', inner: '#57352c', mesh: '#ff5a1f', glow: '#ff5a1f' } },
+  { id: 'floor_ice',   slot: 'floor', name: 'Ice Sheet',  price: 2400,  floor: { base: '#9fd3e8', inner: '#d4f0fa', mesh: '#5a9bb8' } },
   { id: 'floor_neon',  slot: 'floor', name: 'Neon Grid',  price: 0, gems: 140, floor: { base: '#12121f', inner: '#1c1c33', mesh: '#d55bff', glow: '#d55bff' }, premium: true },
 ];
 
@@ -151,23 +153,23 @@ export const XP = { perMatch: 20, perRound: 15, perKill: 25, win: 50 };
 export const xpToNext = (level: number) => 100 + 50 * (level - 1);
 export const MAX_LEVEL = 50;
 /** Coins for reaching a level, plus any item or arena that unlocks there. */
-export const levelCoins = (level: number) => 40 + 10 * level;
+export const levelCoins = (level: number) => 25 + 5 * level;
 
-export const DAILY_REWARDS = [50, 75, 100, 150, 200, 300, 500];   // 7-day login streak
+export const DAILY_REWARDS = [30, 40, 60, 80, 100, 150, 250];   // 7-day login streak
 
 export type MissionKind = 'play' | 'win' | 'hits' | 'rounds' | 'hardWin' | 'final' | 'bots5';
 export interface MissionDef { id: string; kind: MissionKind; goal: number; reward: number; text: string }
 export const MISSION_POOL: MissionDef[] = [
-  { id: 'play3',   kind: 'play',    goal: 3, reward: 60,  text: 'Play 3 matches' },
-  { id: 'play5',   kind: 'play',    goal: 5, reward: 100, text: 'Play 5 matches' },
-  { id: 'win1',    kind: 'win',     goal: 1, reward: 80,  text: 'Win a match' },
-  { id: 'win2',    kind: 'win',     goal: 2, reward: 140, text: 'Win 2 matches' },
-  { id: 'hits3',   kind: 'hits',    goal: 3, reward: 70,  text: 'Hit 3 players' },
-  { id: 'hits6',   kind: 'hits',    goal: 6, reward: 120, text: 'Hit 6 players' },
-  { id: 'rounds8', kind: 'rounds',  goal: 8, reward: 60,  text: 'Survive 8 rounds' },
-  { id: 'hard1',   kind: 'hardWin', goal: 1, reward: 200, text: 'Win on Hard' },
-  { id: 'final1',  kind: 'final',   goal: 1, reward: 90,  text: 'Reach the final platform' },
-  { id: 'bots5',   kind: 'bots5',   goal: 1, reward: 60,  text: 'Play a match with 5 bots' },
+  { id: 'play3',   kind: 'play',    goal: 3, reward: 35,  text: 'Play 3 matches' },
+  { id: 'play5',   kind: 'play',    goal: 5, reward: 60, text: 'Play 5 matches' },
+  { id: 'win1',    kind: 'win',     goal: 1, reward: 50,  text: 'Win a match' },
+  { id: 'win2',    kind: 'win',     goal: 2, reward: 85, text: 'Win 2 matches' },
+  { id: 'hits3',   kind: 'hits',    goal: 3, reward: 40,  text: 'Hit 3 players' },
+  { id: 'hits6',   kind: 'hits',    goal: 6, reward: 70, text: 'Hit 6 players' },
+  { id: 'rounds8', kind: 'rounds',  goal: 8, reward: 35,  text: 'Survive 8 rounds' },
+  { id: 'hard1',   kind: 'hardWin', goal: 1, reward: 120, text: 'Win on Hard' },
+  { id: 'final1',  kind: 'final',   goal: 1, reward: 55,  text: 'Reach the final platform' },
+  { id: 'bots5',   kind: 'bots5',   goal: 1, reward: 35,  text: 'Play a match with 5 bots' },
 ];
 
 export const item = (id: string) => ITEMS.find(i => i.id === id)!;
@@ -203,16 +205,23 @@ export const EXCHANGE = [{ gems: 20, coins: 500 }, { gems: 60, coins: 1700 }, { 
 // Daily spin wheel: weights decide how often each slice wins.
 export interface SpinSlice { label: string; coins?: number; gems?: number; item?: boolean; weight: number; color: string }
 export const SPIN: SpinSlice[] = [
-  { label: '50',   coins: 50,  weight: 22, color: '#3557d4' },
-  { label: '100',  coins: 100, weight: 20, color: '#7f43f0' },
+  { label: '30',   coins: 30,  weight: 22, color: '#3557d4' },
+  { label: '60',   coins: 60, weight: 20, color: '#7f43f0' },
   { label: '5',    gems: 5,    weight: 14, color: '#ec2f45' },
-  { label: '200',  coins: 200, weight: 14, color: '#3fb52b' },
+  { label: '120',  coins: 120, weight: 14, color: '#3fb52b' },
   { label: 'ITEM', item: true, weight: 6,  color: '#ffb300' },
-  { label: '300',  coins: 300, weight: 10, color: '#2a7ff0' },
+  { label: '180',  coins: 180, weight: 10, color: '#2a7ff0' },
   { label: '15',   gems: 15,   weight: 9,  color: '#c81f8a' },
   { label: '40',   gems: 40,   weight: 5,  color: '#0b1240' },
 ];
-export const SPIN_AD_EXTRA = 2;   // extra spins per day by watching an ad
+export const SPIN_AD_EXTRA = 2;
+
+/** Coin boosters, bought with gems: more coins from your next matches (not the tutorial). */
+export interface Booster { id: string; mult: number; matches: number; gems: number; name: string }
+export const BOOSTERS: Booster[] = [
+  { id: 'boost15', mult: 1.5, matches: 10, gems: 30, name: '+50% COINS' },
+  { id: 'boost2',  mult: 2,   matches: 10, gems: 50, name: 'DOUBLE COINS' },
+];   // extra spins per day by watching an ad
 
 // ---------- Firebase (Sprint 4) ----------
 // Off until the Firebase project exists. Paste the Web app config from

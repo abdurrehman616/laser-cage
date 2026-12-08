@@ -7,16 +7,18 @@ import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Match, Player, SeatSpec, acceptMove } from '../../../src/game/match';
 import { ARENAS, BOT_NAMES, DEFAULT_EQUIP, HAIR_COLORS, ITEMS, NPC_OUTFITS, SEAT_COLORS } from '../../../src/config';
-import { ClientMsg, FullState, NetEvent, PROTOCOL, PlayerSnap, SeatInfo, ServerMsg } from '../../../src/net/protocol';
+import { ClientMsg, FullState, NetEvent, PROTOCOL, PlayerSnap, ROOM_CODE_CHARS, ROOM_CODE_LEN, SeatInfo, ServerMsg } from '../../../src/net/protocol';
 
 const PORT = Number(process.env.PORT) || 8080;
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const REGION = process.env.REGION || 'singapore';
 const MAX_HUMANS = 6;          // per match
 const FILL_TO = 5;             // bots fill the match up to this many players
 const LOBBY_WAIT = Number(process.env.LOBBY_WAIT_MS) || 8000;   // how long to wait for more people
 const AWAY_GRACE = 12000;      // a disconnected player keeps their seat this long before a bot takes over
 const TICK = 1000 / 30;
+const CODE_KEEP = 10 * 60 * 1000;   // a private room's code stays reserved this long after its last use (for rematches)
+const EMPTY_ROOM_KEEP = 2 * 60 * 1000;
 const started = Date.now();
 
 // ---------------- clients ----------------
@@ -56,17 +58,38 @@ class Room {
   tickN = 0;
   doneAt = 0;
   winner: number | null = null;
+  // private rooms
+  code: string | null = null;
+  host: Client | null = null;
+  fillBots = true;
+  emptySince = 0;
+  constructor(code?: string) { if (code) { this.code = code; this.fillBots = true; } }
 
   add(c: Client) {
     if (!this.lobby.length) this.created = Date.now();   // an empty lobby restarts its wait for the next person
     // two people with the same name get a number, so everyone can tell them apart
     const taken = new Set(this.lobby.map(x => x.name.toLowerCase()));
     if (taken.has(c.name.toLowerCase())) { let n = 2; while (taken.has(`${c.name.slice(0, 10)}${n}`.toLowerCase())) n++; c.name = `${c.name.slice(0, 10)}${n}`; }
-    this.lobby.push(c); c.room = this; this.broadcastQueue(); if (this.lobby.length >= MAX_HUMANS) this.start();
+    this.lobby.push(c); c.room = this; this.emptySince = 0;
+    if (this.code) { if (!this.host) this.host = c; this.broadcastRoom(); return; }   // private: the host decides when to start
+    this.broadcastQueue(); if (this.lobby.length >= MAX_HUMANS) this.start();
+  }
+  broadcastRoom() {
+    if (!this.code) return;
+    for (const c of this.lobby) send(c, { t: 'room', code: this.code, host: c === this.host, bots: this.fillBots, max: MAX_HUMANS,
+      players: this.lobby.map(x => ({ name: x.name, color: x.color, host: x === this.host, you: x === c })) });
   }
   /** quit = they tapped QUIT (a bot takes over now); otherwise the connection dropped (they may come back). */
   remove(c: Client, quit = false) {
-    if (this.state === 'lobby') { this.lobby = this.lobby.filter(x => x !== c); c.room = null; this.broadcastQueue(); return; }
+    if (this.state === 'lobby') {
+      this.lobby = this.lobby.filter(x => x !== c); c.room = null;
+      if (this.code) {
+        if (this.host === c) this.host = this.lobby[0] ?? null;     // the next person becomes host
+        if (!this.lobby.length) this.emptySince = Date.now();
+        this.broadcastRoom();
+      } else this.broadcastQueue();
+      return;
+    }
     const seat = this.seats.get(c.seat);
     if (seat && seat.client === c) {
       seat.client = null; seat.awaySince = quit ? Date.now() - AWAY_GRACE - 1 : Date.now();
@@ -101,7 +124,7 @@ class Room {
       return { name: c.name, color, rainbow: c.rainbow, look: c.look, human: true };
     });
     const botNames = BOT_NAMES.filter(n => !names.has(n.toLowerCase())).sort(() => Math.random() - 0.5);
-    while (seats.length < FILL_TO) {
+    while (this.fillBots && seats.length < FILL_TO) {
       const color = SEAT_COLORS.find(x => !used.has(x.toLowerCase())) ?? SEAT_COLORS[seats.length % SEAT_COLORS.length];
       used.add(color.toLowerCase());
       seats.push({ name: botNames.pop() ?? 'Bot', color, human: false,
@@ -118,7 +141,7 @@ class Room {
     this.lobby = [];
     m.on(e => this.forward(e));
     m.start();
-    console.log(`room ${this.id} started: ${this.seats.size} players + ${m.players.length - this.seats.size} bots on ${this.arena.id}`);
+    console.log(`room ${this.code ?? this.id} started: ${this.seats.size} players + ${m.players.length - this.seats.size} bots on ${this.arena.id}`);
   }
 
   forward(e: import('../../../src/game/match').MatchEvent) {
@@ -160,6 +183,7 @@ class Room {
 
   tick(dt: number) {
     if (this.state === 'lobby') {
+      if (this.code) return;   // private rooms start when the host says so
       if (Date.now() - this.created >= LOBBY_WAIT && this.lobby.length) this.start();
       else if (++this.tickN % 30 === 0) this.broadcastQueue();
       return;
@@ -176,6 +200,19 @@ class Room {
 const rooms = new Set<Room>();
 const tokens = new Map<string, { room: Room; seat: number }>();
 let waiting: Room | null = null;
+/** Private room codes -> the room using them (null: free to reopen for a rematch until `until`). */
+const codes = new Map<string, { room: Room | null; until: number; bots: boolean }>();
+function newCode() {
+  for (let tries = 0; tries < 1000; tries++) {
+    let c = ''; for (let i = 0; i < ROOM_CODE_LEN; i++) c += ROOM_CODE_CHARS[crypto.randomInt(ROOM_CODE_CHARS.length)];
+    if (!codes.has(c)) return c;
+  }
+  throw new Error('no free room codes');
+}
+const cleanCode = (x: unknown) => String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, ROOM_CODE_LEN);
+function setPlayer(c: Client, m: { name: unknown; color: unknown; rainbow: unknown; look: unknown }) {
+  c.name = cleanName(m.name); c.color = String(m.color ?? '').slice(0, 7); c.rainbow = !!m.rainbow; c.look = cleanLook(m.look as SeatSpec['look']);
+}
 
 function matchmake(c: Client) {
   if (!waiting || waiting.state !== 'lobby') { waiting = new Room(); rooms.add(waiting); }
@@ -191,8 +228,45 @@ function onMessage(c: Client, raw: string) {
     case 'join': {
       if (m.v !== PROTOCOL) { send(c, { t: 'error', message: 'Please update the game to play online.' }); return; }
       if (c.room) return;
-      c.name = cleanName(m.name); c.color = String(m.color ?? '').slice(0, 7); c.rainbow = !!m.rainbow; c.look = cleanLook(m.look);
+      setPlayer(c, m);
       matchmake(c);
+      break;
+    }
+    case 'room_create': {
+      if (m.v !== PROTOCOL) { send(c, { t: 'error', message: 'Please update the game to play online.' }); return; }
+      if (c.room) return;
+      setPlayer(c, m);
+      const code = newCode(), r = new Room(code); r.fillBots = m.bots !== false;
+      rooms.add(r); codes.set(code, { room: r, until: Date.now() + CODE_KEEP, bots: r.fillBots });
+      r.add(c);
+      break;
+    }
+    case 'room_join': {
+      if (m.v !== PROTOCOL) { send(c, { t: 'error', message: 'Please update the game to play online.' }); return; }
+      if (c.room) return;
+      const code = cleanCode(m.code), entry = codes.get(code);
+      if (code.length !== ROOM_CODE_LEN || !entry || (!entry.room && entry.until < Date.now())) { send(c, { t: 'error', message: `No room with code ${code || '?'}. Check the code and try again.` }); return; }
+      let r = entry.room;
+      if (r && r.state === 'playing') { send(c, { t: 'error', message: 'That room is in a match right now. Try again when it ends.' }); return; }
+      if (!r || r.state === 'done') {   // reopen the same code for a rematch
+        r = new Room(code); r.fillBots = entry.bots;   // the host's bots setting carries over
+        rooms.add(r); codes.set(code, { room: r, until: Date.now() + CODE_KEEP, bots: r.fillBots });
+      }
+      if (r.lobby.length >= MAX_HUMANS) { send(c, { t: 'error', message: 'That room is full (6 players).' }); return; }
+      setPlayer(c, m);
+      r.add(c);
+      break;
+    }
+    case 'room_bots': {
+      const r = c.room; if (!r?.code || r.state !== 'lobby' || r.host !== c) return;
+      r.fillBots = !!m.on; codes.set(r.code, { room: r, until: Date.now() + CODE_KEEP, bots: r.fillBots }); r.broadcastRoom();
+      break;
+    }
+    case 'room_start': {
+      const r = c.room; if (!r?.code || r.state !== 'lobby' || r.host !== c) return;
+      if (!r.fillBots && r.lobby.length < 2) { send(c, { t: 'error', message: 'Need at least 2 players, or turn on bots.' }); return; }
+      codes.set(r.code, { room: r, until: Date.now() + CODE_KEEP, bots: r.fillBots });
+      r.start();
       break;
     }
     case 'rejoin': {
@@ -236,7 +310,7 @@ const server = http.createServer((req, res) => {
   if (req.url === '/health' || req.url === '/') {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
     res.end(JSON.stringify({ ok: true, game: 'laser-cage', version: VERSION, protocol: PROTOCOL, region: REGION,
-      players: clients.size, rooms: [...rooms].filter(r => r.state === 'playing').length, uptimeSec: Math.round((Date.now() - started) / 1000) }));
+      players: clients.size, rooms: [...rooms].filter(r => r.state === 'playing').length, privateRooms: [...rooms].filter(r => r.code).length, uptimeSec: Math.round((Date.now() - started) / 1000) }));
     return;
   }
   res.writeHead(404); res.end();
@@ -258,11 +332,14 @@ setInterval(() => {
   for (const r of rooms) {
     r.tick(dt);
     const empty = r.state !== 'lobby' && r.humansConnected === 0 && [...r.seats.values()].every(s => !s.awaySince || now - s.awaySince > AWAY_GRACE);
-    if ((r.state === 'done' && now - r.doneAt > 15000) || empty) {
+    const emptyLobby = r.code && r.state === 'lobby' && !r.lobby.length && r.emptySince && now - r.emptySince > EMPTY_ROOM_KEEP;
+    if ((r.state === 'done' && now - r.doneAt > 15000) || empty || emptyLobby) {
       for (const [tok, v] of tokens) if (v.room === r) tokens.delete(tok);
       rooms.delete(r); if (waiting === r) waiting = null;
+      if (r.code && codes.get(r.code)?.room === r) codes.set(r.code, { room: null, until: now + CODE_KEEP, bots: r.fillBots });
     }
   }
+  if (Math.random() < 0.002) for (const [k, v] of codes) if (!v.room && v.until < now) codes.delete(k);
 }, TICK);
 
 server.listen(PORT, () => console.log(`Laser Cage server ${VERSION} listening on ${PORT}`));

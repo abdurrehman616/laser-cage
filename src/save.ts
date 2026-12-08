@@ -36,6 +36,8 @@ export interface Profile {
   // online (Sprint 5)
   name: string;
   online: { matches: number; wins: number };
+  // economy (v0.10)
+  boost: { mult: number; left: number };   // active coin booster: multiplier and matches left
 }
 
 const KEY = 'lasercage.profile.v1';
@@ -55,6 +57,7 @@ function fresh(): Profile {
     gems: 0, noAds: false, starterBought: false,
     ads: { date: '', count: 0 }, spin: { date: '', freeUsed: false, adSpins: 0 }, noAdsGems: '', tokens: [],
     name: 'Player' + Math.floor(1000 + Math.random() * 9000), online: { matches: 0, wins: 0 },
+    boost: { mult: 1, left: 0 },
   };
 }
 

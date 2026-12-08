@@ -1,15 +1,16 @@
 import './styles.css';
-import { ARENAS, BOT_NAMES, DAILY_REWARDS, Difficulty, HAIR_COLORS, ITEMS, NPC_OUTFITS, REWARDS, SEAT_COLORS, Slot, arena, item, xpToNext, MAX_LEVEL } from './config';
+import { ARENAS, BOT_NAMES, DAILY_REWARDS, Difficulty, HAIR_COLORS, ITEMS, NPC_OUTFITS, REWARDS, SEAT_COLORS, Slot, arena, item, xpToNext, MAX_LEVEL, BOOSTERS } from './config';
 import { Look, Match, SeatSpec } from './game/match';
 import { ArenaView } from './render/scene';
-import { addCoins, buy, equip, profile, save } from './save';
+import { addCoins, addGems, buy, equip, profile, save } from './save';
 import { buzz, playMusic, refreshMusic, sfx, unlockAudio } from './audio';
 import { addXp, arenaUnlocked, claimDaily, claimMission, dailyAvailable, matchXp, missions, missionsReady, nextUnlock, trackMatch } from './progress';
 import { EXCHANGE, PRODUCTS, SPIN, NOADS_DAILY_GEMS, STARTER } from './config';
 import { track, diagnostics, recentEvents } from './analytics';
 import { account, cloudState, initCloud, onCloudState, signInWithGoogle, signOutGoogle } from './cloud';
 import { APP_VERSION, ONLINE } from './config';
-import { OnlineSession } from './net/online';
+import { JoinMode, OnlineSession } from './net/online';
+import { ROOM_CODE_CHARS, ROOM_CODE_LEN } from './net/protocol';
 import { openOnboarding } from './onboard';
 import { adSpinsLeft, adsLeftToday, buyProduct, exchange, freeSpinReady, initAds, initStore, noAdsDaily, priceOf, privacyOptionsRequired, restorePurchases, rewardedAd, showPrivacyOptions, spin } from './monetize';
 
@@ -22,7 +23,7 @@ view.onFlash = meHit => {
 };
 
 // ---------------- state ----------------
-type Screen = 'home' | 'shop' | 'settings' | 'howto' | 'daily' | 'missions' | 'spin' | 'online' | 'botsetup' | 'onboard' | 'game' | 'pause' | 'result';
+type Screen = 'home' | 'shop' | 'settings' | 'howto' | 'daily' | 'missions' | 'spin' | 'online' | 'friends' | 'room' | 'botsetup' | 'onboard' | 'game' | 'pause' | 'result';
 let screen: Screen = 'home';
 let match: Match | null = null;
 let paused = false;
@@ -31,7 +32,7 @@ const keys = new Set<string>();
 const diffMult: Record<Difficulty, number> = { easy: 1, normal: 1.5, hard: 2 };
 let dailyShown = false;
 
-const SCREENS: Screen[] = ['home', 'shop', 'settings', 'howto', 'daily', 'missions', 'spin', 'online', 'botsetup', 'onboard', 'pause', 'result'];
+const SCREENS: Screen[] = ['home', 'shop', 'settings', 'howto', 'daily', 'missions', 'spin', 'online', 'friends', 'room', 'botsetup', 'onboard', 'pause', 'result'];
 const GEM = '<svg class="gem"><use href="#i-gem"/></svg>';
 let session: OnlineSession | null = null;
 function endSession() { session?.leave(); session = null; $('pingTag').hidden = true; $('netlost').hidden = true; }
@@ -43,7 +44,8 @@ function show(s: Screen) {
   view.menu = !inGame;
   view.shot = inGame ? 0 : s === 'shop' ? 2 : 1;
   view.previewDance = null;
-  if (!inGame && s !== 'online') endSession();
+  if (!inGame && s !== 'online' && s !== 'room') endSession();
+  if (s !== 'game') $('specbar').hidden = true;   // only while you're watching a match
   if (!inGame) { idleArena(); refreshHome(); }
   requestAnimationFrame(frameCharacter);
   if (s !== 'game') setCoach(null);
@@ -160,10 +162,11 @@ function netStatus(title: string, sub = '', seats = 0) {
   $('netTitle').textContent = title; $('netSub').textContent = sub || '\u00a0';
   $('netSeats').innerHTML = Array.from({ length: 6 }, (_, i) => `<i class="${i < seats ? 'on' : ''}"></i>`).join('');
 }
-function openOnline() {
+function openOnline(mode: JoinMode = { kind: 'quick' }) {
   endSession();
   show('online');
   netStatus('CONNECTING…');
+  ($('online').querySelector('.ribbon') as HTMLElement).textContent = mode.kind === 'quick' ? 'ONLINE' : 'FRIENDS';
   const l = item(profile.equip.laser);
   const me = session = new OnlineSession({ name: profile.name, color: l.color!, rainbow: !!l.rainbow, look: myLook() }, {
     status: st => {
@@ -171,8 +174,13 @@ function openOnline() {
       if (st.kind === 'waking') netStatus('WAKING UP THE SERVER…', `The free server naps when nobody's playing. Up to a minute (${st.seconds}s)`);
       else if (st.kind === 'connecting') netStatus('CONNECTING…');
       else if (st.kind === 'queue') netStatus('FINDING PLAYERS', st.players >= st.max ? 'Starting!' : `${st.players} of ${st.max} here · bots fill the rest in ${st.startsIn}s`, st.players);
+      else if (st.kind === 'room') showRoom(st);
       else if (st.kind === 'reconnecting') { $('netlost').hidden = false; }
-      else if (st.kind === 'error') { if (screen === 'online') { netStatus('CAN\'T CONNECT', st.message); ($('netSpin')).hidden = true; } else { toast(st.message); show('home'); } }
+      else if (st.kind === 'error') {
+        if (screen === 'room') { sfx.denied(); toast(st.message); }                                     // e.g. "need 2 players": stay in the room
+        else if (screen === 'online') { netStatus(mode.kind === 'join' ? 'CAN\'T JOIN' : 'CAN\'T CONNECT', st.message); ($('netSpin')).hidden = true; }
+        else { toast(st.message); show('home'); }
+      }
     },
     start: (m, resumed) => {
       if (session !== me) return;
@@ -190,10 +198,72 @@ function openOnline() {
     },
     lost: () => { if (session !== me) return; toast('Lost connection to the match.'); show('home'); },
     ping: ms => { const t = $('pingTag'); t.textContent = `● ${ms}ms`; t.className = 'badge ping ' + (ms < 120 ? 'good' : ms < 250 ? 'ok' : 'bad'); },
-  });
+  }, mode);
   ($('netSpin')).hidden = false;
   me.connect();
 }
+
+// ---------------- play with friends (private rooms) ----------------
+let roomCode = '';
+$('friendsBtn').onclick = () => {
+  unlockAudio(); sfx.click();
+  if (!profile.tutorialDone) { sfx.denied(); toast('Play the tutorial first!'); return; }
+  ($('roomCodeIn') as HTMLInputElement).value = '';
+  show('friends');
+};
+$('roomCreate').onclick = () => { sfx.click(); track('room_create'); openOnline({ kind: 'create', bots: true }); };
+const codeIn = $('roomCodeIn') as HTMLInputElement;
+codeIn.addEventListener('input', () => {
+  // only letters/numbers that room codes use, upper case
+  const v = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, '').split('').filter(ch => ROOM_CODE_CHARS.includes(ch)).join('').slice(0, ROOM_CODE_LEN);
+  if (v !== codeIn.value) codeIn.value = v;
+});
+codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') $('roomJoin').click(); });
+$('roomJoin').onclick = () => {
+  const code = codeIn.value.trim().toUpperCase();
+  if (code.length !== ROOM_CODE_LEN) { sfx.denied(); toast(`Room codes have ${ROOM_CODE_LEN} letters`); codeIn.focus(); return; }
+  sfx.click(); track('room_join'); codeIn.blur(); openOnline({ kind: 'join', code });
+};
+/** The room lobby: code, players, the host's controls. */
+function showRoom(st: { code: string; host: boolean; bots: boolean; max: number; players: { name: string; color: string; host: boolean; you: boolean }[] }) {
+  if (screen !== 'room' && screen !== 'online') return;
+  if (screen !== 'room') { show('room'); sfx.buy(); }
+  roomCode = st.code;
+  $('roomCode').textContent = st.code;
+  const list = $('roomList'); list.innerHTML = '';
+  for (const p of st.players) {
+    const el = document.createElement('div'); el.className = 'roomp'; el.style.setProperty('--c', /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#7fb8ff');
+    el.innerHTML = `<i></i><span></span>${p.you ? '<em class="you">YOU</em>' : ''}${p.host ? '<svg aria-label="Host"><use href="#i-crown"/></svg>' : ''}`;
+    (el.querySelector('span') as HTMLElement).textContent = p.name;
+    list.appendChild(el);
+  }
+  const free = st.max - st.players.length;
+  if (free > 0) { const el = document.createElement('div'); el.className = 'roomp empty'; el.textContent = `${free} MORE CAN JOIN`; list.appendChild(el); }
+  const bots = $('roomBots') as HTMLInputElement; bots.checked = st.bots; bots.disabled = !st.host;
+  $('roomBotsRow').classList.toggle('locked', !st.host);
+  $('roomStart').hidden = !st.host; $('roomWait').hidden = st.host;
+  const canStart = st.bots || st.players.length >= 2;
+  $('roomStart').classList.toggle('locked', !canStart);
+  $('roomStart').textContent = canStart ? 'START' : 'WAITING FOR FRIENDS';
+}
+($('roomBots') as HTMLInputElement).addEventListener('change', e => { sfx.click(); session?.setBots((e.target as HTMLInputElement).checked); });
+$('roomStart').onclick = () => {
+  sfx.click();
+  if ($('roomStart').classList.contains('locked')) { toast('Need at least 2 players, or turn on bots'); return; }
+  track('room_start'); session?.startRoom();
+};
+$('roomLeave').onclick = () => { sfx.click(); show('home'); };
+$('roomShare').onclick = async () => {
+  sfx.click();
+  const text = `Join my Laser Cage room! Code: ${roomCode}\nGet the game: https://play.google.com/store/apps/details?id=com.lasercage.game`;
+  track('room_share');
+  try {
+    const { Share } = await import('@capacitor/share');
+    if ((await Share.canShare()).value) { await Share.share({ title: 'Laser Cage', text, dialogTitle: 'Invite friends' }); return; }
+  } catch (e) { if (/cancel/i.test(String((e as Error)?.message ?? e))) return; }
+  try { await navigator.clipboard.writeText(text); toast('Invite copied! Paste it to your friends.'); }
+  catch { toast(`Your room code is ${roomCode}`); }
+};
 $('netCancel').onclick = () => { sfx.click(); show('home'); };
 document.querySelectorAll('.back').forEach(b => b.addEventListener('click', () => { sfx.click(); show('home'); }));
 $('settingsBtn').onclick = () => {
@@ -407,6 +477,13 @@ function renderStore() {
   st.appendChild(el(profile.noAds
     ? `<div class="offer noads"><span class="ic">✓</span><h4>NO-ADS PASS</h4><p>Active. Ad rewards are instant and you get ${NOADS_DAILY_GEMS} gems every day.</p></div>`
     : `<div class="offer noads"><span class="ic">▶</span><h4>NO-ADS PASS</h4><p>Get every ad reward instantly, without watching, plus ${NOADS_DAILY_GEMS} gems every day.</p>${buyBtn(noads.id, priceOf(noads), 'yellow')}</div>`));
+  st.appendChild(el(`<p class="storeh">COIN BOOSTERS</p>`));
+  const b = profile.boost;
+  if (b.left > 0) st.appendChild(el(`<div class="boostnow"><b>${b.mult === 2 ? 'DOUBLE COINS' : '+50% COINS'}</b> active · ${b.left} match${b.left === 1 ? '' : 'es'} left</div>`));
+  const bx = el(`<div class="boosts"></div>`);
+  BOOSTERS.forEach((x, i) => bx.appendChild(el(`<button class="boost${x.mult === 2 ? ' gold' : ''}" type="button" data-boost="${i}">
+    <span class="bx">${x.mult === 2 ? '×2' : '×1.5'}</span><b>${x.name}</b><small>NEXT ${x.matches} MATCHES</small><span class="price">${GEM}${x.gems}</span></button>`)));
+  st.appendChild(bx);
   st.appendChild(el(`<p class="storeh">SWAP GEMS FOR COINS</p>`));
   const ex = el(`<div class="exch"></div>`);
   EXCHANGE.forEach((e, i) => ex.appendChild(el(`<button class="gbtn blue" type="button" data-ex="${i}"><span>${GEM}${e.gems}</span><span><b class="coin"></b>${e.coins}</span></button>`)));
@@ -417,6 +494,15 @@ function renderStore() {
     const r = await buyProduct(p, () => fakeBuy(`${p.name.toUpperCase()} · ${priceOf(p)}`));
     if (r.ok) { sfx.buy(); buzz([40, 40, 80]); toast(r.msg); } else if (r.msg) { sfx.denied(); toast(r.msg); }
     renderShop();
+  });
+  st.querySelectorAll<HTMLElement>('[data-boost]').forEach(btn => btn.onclick = () => {
+    const x = BOOSTERS[+btn.dataset.boost!], cur = profile.boost;
+    if (cur.left > 0 && cur.mult !== x.mult) { sfx.denied(); toast(`Finish your ${cur.mult === 2 ? 'Double Coins' : '+50%'} booster first (${cur.left} left)`); return; }
+    if (profile.gems < x.gems) { sfx.denied(); toast(`Need ${x.gems - profile.gems} more gems`); return; }
+    addGems(-x.gems);
+    profile.boost = { mult: x.mult, left: cur.left + x.matches }; save();
+    track('booster_buy', { id: x.id, gems: x.gems });
+    sfx.buy(); buzz([40, 40, 80]); toast(`${x.name} for your next ${profile.boost.left} matches!`); renderShop();
   });
   st.querySelectorAll<HTMLElement>('[data-ex]').forEach(b => b.onclick = () => {
     const e = EXCHANGE[+b.dataset.ex!];
@@ -530,7 +616,7 @@ function buildSeats(bots: number): SeatSpec[] {
 }
 
 const PHASE_LABEL: Record<string, string> = { intro: 'REMEMBER!', hide: 'HIDE & AIM', lock: 'LOCKED', fire: 'FIRE!', drop: 'FLOOR DROP', over: '' };
-let lastSetup = { tutorial: false, online: false };
+let lastSetup = { tutorial: false, online: false, room: '' };
 
 function startMatch(tutorial: boolean) {
   const ar = arena(tutorial ? 'cage' : currentArena());
@@ -544,7 +630,7 @@ function startMatch(tutorial: boolean) {
 function beginMatch(m: Match) {
   view.clearPreview(); $('labels').innerHTML = '';
   match = m;
-  lastSetup = { tutorial: m.tutorial, online: m.online };
+  lastSetup = { tutorial: m.tutorial, online: m.online, room: m.online ? session?.roomCode ?? '' : '' };
   coach.step = 0; coach.aimed = false;
   const ar = m.arena;
   view.setArena(ar);
@@ -608,7 +694,7 @@ $('resumeBtn').onclick = () => { sfx.click(); paused = false; show('game'); };
 $('pauseBtn').addEventListener('click', () => { if (match?.online) paused = false; });
 $('quitBtn').onclick = () => { sfx.click(); paused = false; show('home'); };
 $('homeBtn').onclick = () => { sfx.click(); show('home'); };
-$('againBtn').onclick = () => { sfx.click(); if (lastSetup.online) return openOnline(); if (!arenaUnlocked(currentArena())) return show('home'); startMatch(lastSetup.tutorial && !profile.tutorialDone); };
+$('againBtn').onclick = () => { sfx.click(); if (lastSetup.room) return openOnline({ kind: 'join', code: lastSetup.room }); if (lastSetup.online) return openOnline(); if (!arenaUnlocked(currentArena())) return show('home'); startMatch(lastSetup.tutorial && !profile.tutorialDone); };
 function pause() { if (!match || match.phase === 'over' || screen !== 'game') return; paused = true; show('pause'); }
 
 function chips() {
@@ -651,7 +737,16 @@ function results(m: Match) {
   const me = m.me, place = m.placeOf(me), kills = me.kills;
   const won = me.alive && m.alive.length === 1;
   const draw = !won && m.alive.length === 0 && !!m.out[m.out.length - 1]?.includes(me);   // the last ones standing went out together
-  let coins = Math.round((REWARDS.perMatch + me.survived * REWARDS.perRoundSurvived + kills * REWARDS.perKill + (won ? REWARDS.win : 0)) * diffMult[m.diff] * (m.online ? 1.3 : 1));
+  const quickOnline = m.online && !lastSetup.room;   // the online bonus is for quick matches (rooms with bots could be farmed)
+  let coins = Math.round((REWARDS.perMatch + me.survived * REWARDS.perRoundSurvived + kills * REWARDS.perKill + (won ? REWARDS.win : 0)) * diffMult[m.diff] * (quickOnline ? 1.3 : 1));
+  // coin booster bought with gems
+  let boostNote = '';
+  if (!m.tutorial && profile.boost.left > 0 && coins > 0) {
+    const extra = Math.round(coins * (profile.boost.mult - 1));
+    coins += extra; profile.boost.left--;
+    boostNote = `${profile.boost.mult === 2 ? '2X' : '+50%'} BOOST · ${profile.boost.left} LEFT`;
+    if (!profile.boost.left) profile.boost.mult = 1;
+  }
   if (m.online) { profile.online.matches++; if (won) profile.online.wins++; }
   const firstTime = m.tutorial && !profile.tutorialDone;
   if (firstTime) { coins += 100; profile.tutorialDone = true; track('tutorial_complete', { won }); }
@@ -667,18 +762,19 @@ function results(m: Match) {
 
   // XP and levels
   const startFrac = profile.level >= MAX_LEVEL ? 1 : profile.xp / xpToNext(profile.level);
-  const xp = Math.round(matchXp({ rounds: me.survived, kills, won, diff: m.diff }) * (m.online ? 1.3 : 1));
+  const xp = Math.round(matchXp({ rounds: me.survived, kills, won, diff: m.diff }) * (quickOnline ? 1.3 : 1));
   const ups = addXp(xp);
   track('match_end', { arena: m.arena.id, diff: m.diff, bots: m.players.length - 1, won, place, kills, rounds: m.round, coins, xp });
   for (const u of ups) track('level_up', { level: u.level });
   const done = m.tutorial ? [] : trackMatch({ won, kills, rounds: me.survived, diff: m.diff, reachedFinal: m.reachedFinal, bots: m.players.length - 1 });
 
   const t = $('resTitle'); t.textContent = won ? 'VICTORY!' : draw ? 'DRAW!' : 'ELIMINATED'; t.className = 'ribbon ' + (won || draw ? 'win' : 'lose');
-  $('resLabel').textContent = `${m.arena.name.toUpperCase()} · ${m.online ? 'ONLINE' : m.diff.toUpperCase()}`;
+  $('resLabel').textContent = `${m.arena.name.toUpperCase()} · ${lastSetup.room ? 'FRIENDS' : m.online ? 'ONLINE' : m.diff.toUpperCase()}`;
   $('resSub').textContent = sub;
   $('stPlace').textContent = ord(place);
   $('stKills').textContent = String(kills);
   $('stCoins').textContent = '+' + coins;
+  $('boostNote').hidden = !boostNote; $('boostNote').textContent = boostNote;
   lastCoins = coins; doubled = false;
   const db = $('doubleBtn') as HTMLButtonElement;
   db.hidden = coins <= 0 || (!profile.noAds && adsLeftToday() <= 0);

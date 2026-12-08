@@ -4,12 +4,13 @@
 // and sent to the server, which checks it.
 import { ONLINE, arena as arenaById } from '../config';
 import { Match, Player, Shot } from '../game/match';
-import { ClientMsg, FullState, NetEvent, PROTOCOL, SeatInfo, ServerMsg } from './protocol';
+import { ClientMsg, FullState, NetEvent, PROTOCOL, RoomPlayer, SeatInfo, ServerMsg } from './protocol';
 
 export type OnlineStatus =
   | { kind: 'waking'; seconds: number }
   | { kind: 'connecting' }
   | { kind: 'queue'; players: number; max: number; startsIn: number }
+  | { kind: 'room'; code: string; host: boolean; bots: boolean; max: number; players: RoomPlayer[] }
   | { kind: 'reconnecting' }
   | { kind: 'error'; message: string };
 
@@ -20,6 +21,8 @@ export interface OnlineHooks {
   ping(ms: number): void;
 }
 export interface JoinInfo { name: string; color: string; rainbow: boolean; look: Player['look'] }
+/** Quick match with anyone, or a private room with friends. */
+export type JoinMode = { kind: 'quick' } | { kind: 'create'; bots: boolean } | { kind: 'join'; code: string };
 
 /** Server address; a browser test build can point elsewhere with ?server=ws://… */
 function serverUrls() {
@@ -40,7 +43,13 @@ export class OnlineSession {
   private pingTimer = 0;
   private retry = 0;
 
-  constructor(private join: JoinInfo, private hooks: OnlineHooks) {}
+  /** The private room's code, once we're in one. */
+  roomCode = '';
+  constructor(private join: JoinInfo, private hooks: OnlineHooks, private mode: JoinMode = { kind: 'quick' }) {}
+
+  /** Host only: fill empty spots with bots, and start the room's match. */
+  setBots(on: boolean) { this.send({ t: 'room_bots', on }); }
+  startRoom() { this.send({ t: 'room_start' }); }
 
   async connect() {
     const urls = serverUrls();
@@ -65,7 +74,11 @@ export class OnlineSession {
     const ws = new WebSocket(serverUrls().ws);
     this.ws = ws;
     ws.onopen = () => {
-      this.send(rejoin ? { t: 'rejoin', v: PROTOCOL, token: this.token } : { t: 'join', v: PROTOCOL, ...this.join });
+      const md = this.mode;
+      this.send(rejoin ? { t: 'rejoin', v: PROTOCOL, token: this.token }
+        : md.kind === 'create' ? { t: 'room_create', v: PROTOCOL, ...this.join, bots: md.bots }
+        : md.kind === 'join' ? { t: 'room_join', v: PROTOCOL, ...this.join, code: md.code }
+        : { t: 'join', v: PROTOCOL, ...this.join });
       clearInterval(this.pingTimer);
       this.pingTimer = window.setInterval(() => this.send({ t: 'ping', at: performance.now() }), 3000);
     };
@@ -93,6 +106,7 @@ export class OnlineSession {
   private onMsg(m: ServerMsg) {
     switch (m.t) {
       case 'queue': this.hooks.status({ kind: 'queue', players: m.players, max: m.max, startsIn: m.startsIn }); break;
+      case 'room': this.roomCode = m.code; this.hooks.status({ kind: 'room', code: m.code, host: m.host, bots: m.bots, max: m.max, players: m.players }); break;
       case 'start': this.onStart(m.you, m.token, m.arena, m.seats, m.state); break;
       case 'snap': this.onSnap(m); break;
       case 'ev': this.onEvent(m.e); break;

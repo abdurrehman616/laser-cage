@@ -16,6 +16,9 @@
     <symbol id="i-help" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 110 20 10 10 0 010-20zm0 14a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm.2-10C9.9 6 8.3 7.4 8.2 9.5h2.6c.1-.8.6-1.3 1.4-1.3.8 0 1.3.5 1.3 1.1 0 .6-.3 1-1.2 1.6-1 .7-1.5 1.4-1.4 2.7v.4h2.5v-.3c0-.7.3-1 1.2-1.6 1-.7 1.6-1.5 1.6-2.8C16.2 7.3 14.6 6 12.2 6z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4h4v16H6zM14 4h4v16h-4z"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path fill="currentColor" d="M15.5 3.5L7 12l8.5 8.5 2.1-2.1L11.2 12l6.4-6.4z"/></symbol>
+    <symbol id="i-friends" viewBox="0 0 24 24"><path fill="currentColor" d="M8.5 3.5a3.8 3.8 0 110 7.6 3.8 3.8 0 010-7.6zM1 20c0-3.9 3.3-7 7.5-7s7.5 3.1 7.5 7v1H1zM16.6 4.3a3.3 3.3 0 110 6.6c-.6 0-1.1-.1-1.6-.4a5.6 5.6 0 000-5.8c.5-.3 1-.4 1.6-.4zM17.6 13c3 .5 5.4 3 5.4 6v2h-5v-1c0-2.8-1.3-5.3-3.3-7 .9-.1 1.9-.1 2.9 0z"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path fill="currentColor" d="M18 2a3.5 3.5 0 11-2.9 5.5L8.8 10.6a3.6 3.6 0 010 2.8l6.3 3.1A3.5 3.5 0 1114 19c0-.3 0-.6.1-.8l-6.4-3.2a3.5 3.5 0 110-5.9l6.4-3.2A3.5 3.5 0 0118 2z"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path fill="currentColor" d="M2 7l5.5 4L12 4l4.5 7L22 7l-2 12H4zM4 20.5h16V22H4z"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><path fill="currentColor" d="M11 2h2v3h4a3 3 0 013 3v8a3 3 0 01-3 3H7a3 3 0 01-3-3V8a3 3 0 013-3h4V2zM8.5 10a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm7 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM9 15v1.5h6V15H9zM1 10h2v5H1zm20 0h2v5h-2zM8 20h8v2H8z"/></symbol>
     <symbol id="i-gift" viewBox="0 0 24 24"><path fill="currentColor" d="M20 7h-2.2A3 3 0 0012 3.8 3 3 0 006.2 7H4a1 1 0 00-1 1v3a1 1 0 001 1h1v8a1 1 0 001 1h12a1 1 0 001-1v-8h1a1 1 0 001-1V8a1 1 0 00-1-1zm-5-2a1 1 0 110 2h-2a1 1 0 01-1 0 2 2 0 013-2zM9 5a2 2 0 013 2 1 1 0 01-1 0H9a1 1 0 010-2zm2 15H7v-8h4v8zm0-10H5V9h6v1zm6 10h-4v-8h4v8zm2-10h-6V9h6v1z"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h4v4H4zm6 1h10v2H10zM4 10h4v4H4zm6 1h10v2H10zM4 16h4v4H4zm6 1h10v2H10z"/></symbol>
@@ -118,8 +121,9 @@
 
       <div class="dock">
         <button id="playBtn" class="gbtn yellow play" type="button"><span class="big">PLAY</span><span class="sub">ONLINE</span></button>
-        <div class="dockrow">
+        <div class="dockrow three">
           <button id="shopBtn" class="gbtn purple tile" type="button"><svg><use href="#i-bag"/></svg><span>SHOP</span></button>
+          <button id="friendsBtn" class="gbtn green tile" type="button"><svg><use href="#i-friends"/></svg><span>FRIENDS</span></button>
           <button id="botsBtn" class="gbtn blue tile" type="button"><svg><use href="#i-bot"/></svg><span>VS BOTS</span></button>
         </div>
       </div>
@@ -244,6 +248,7 @@
           <div class="stat"><b id="stKills">0</b><span>HITS</span></div>
           <div class="stat gold"><b id="stCoins">+0</b><span>COINS</span></div>
         </div>
+        <p id="boostNote" class="boostnote" hidden></p>
         <button id="doubleBtn" class="gbtn green wide adbtn" type="button"><svg><use href="#i-play"/></svg><span id="doubleText">WATCH AD: DOUBLE COINS</span></button>
         <div class="xpblock">
           <div class="xprow"><span class="lvlstar small"><svg><use href="#i-star"/></svg><span id="resLvl">1</span></span><span class="xpbar big"><i id="resXpFill"></i></span><b id="resXp">+0 XP</b></div>
@@ -268,6 +273,35 @@
         <button id="netCancel" class="gbtn red wide" type="button">CANCEL</button>
       </div>
     </section>
+    <!-- Play with friends: create a private room or join one with its code -->
+    <section id="friends" class="screen modal" hidden>
+      <div class="panel card">
+        <button class="gbtn sq red small closex" type="button" aria-label="Close" data-close><svg><use href="#i-close"/></svg></button>
+        <h2 class="ribbon">FRIENDS</h2>
+        <p class="fine center">Play with friends and family. Make a room and share its code, or type a friend's code to join.</p>
+        <button id="roomCreate" class="gbtn yellow wide big" type="button">CREATE ROOM</button>
+        <div class="ordiv"><span>OR JOIN ONE</span></div>
+        <div class="joinrow">
+          <input id="roomCodeIn" class="namefield codefield" type="text" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" />
+          <button id="roomJoin" class="gbtn green" type="button">JOIN</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Inside a private room, before the match -->
+    <section id="room" class="screen modal" hidden>
+      <div class="panel card">
+        <h2 class="ribbon">ROOM</h2>
+        <div class="codebox"><small>ROOM CODE</small><b id="roomCode">-----</b></div>
+        <button id="roomShare" class="gbtn blue wide" type="button"><svg><use href="#i-share"/></svg><span>INVITE FRIENDS</span></button>
+        <div class="roomlist" id="roomList"></div>
+        <label class="toggle" id="roomBotsRow"><span>Fill empty spots with bots</span><input type="checkbox" id="roomBots" /><i></i></label>
+        <p id="roomWait" class="fine center" hidden>Waiting for the host to start…</p>
+        <button id="roomStart" class="gbtn yellow wide big" type="button">START</button>
+        <button id="roomLeave" class="gbtn red wide" type="button">LEAVE ROOM</button>
+      </div>
+    </section>
+
     <section id="netlost" class="screen modal" hidden>
       <div class="panel card"><h2 class="ribbon">RECONNECTING…</h2><p class="fine center">Your seat is saved for a few seconds.</p></div>
     </section>

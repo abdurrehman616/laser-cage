@@ -16,7 +16,7 @@ async function phone(name, w = 393, h = 851) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
   const pg = await ctx.newPage();
   pg.errs = []; pg.on('pageerror', e => pg.errs.push(e.message));
-  pg.on('console', m => m.type() === 'error' && !/ERR_TUNNEL|onrender/.test(m.text()) && pg.errs.push(m.text()));
+  pg.on('console', m => m.type() === 'error' && !/ERR_TUNNEL|onrender|identitytoolkit|googleapis|ERR_FAILED/.test(m.text()) && pg.errs.push(m.text()));
   // count, at the network level, any position of a living hidden player that reaches a living phone
   await pg.addInitScript(() => {
     const W = window.WebSocket; window.__net = { leaks: 0, you: -1, alive: true, sent: [] };
