@@ -12,7 +12,7 @@ import { APP_VERSION, ONLINE } from './config';
 import { JoinMode, OnlineSession } from './net/online';
 import { ROOM_CODE_CHARS, ROOM_CODE_LEN } from './net/protocol';
 import { openOnboarding } from './onboard';
-import { adSpinsLeft, adsLeftToday, buyProduct, exchange, freeSpinReady, initAds, initStore, noAdsDaily, priceOf, privacyOptionsRequired, restorePurchases, rewardedAd, showPrivacyOptions, spin } from './monetize';
+import { adSpinsLeft, adsLeftToday, buyProduct, exchange, freeSpinReady, initAds, initStore, noAdsDaily, priceOf, privacyOptionsRequired, restorePurchases, rewardedAd, showPrivacyOptions, spin, adProblemText } from './monetize';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = new ArenaView($('view') as HTMLCanvasElement, $('labels'));
@@ -567,7 +567,7 @@ $('spinGo').onclick = async () => {
   const viaAd = !freeSpinReady();
   if (viaAd) {
     if (adSpinsLeft() <= 0) return;
-    if (!(await watchAd())) { sfx.denied(); toast(adsLeftToday() ? 'The ad didn\'t finish, so no spin this time.' : 'No more ads today. Come back tomorrow!'); return; }
+    if (!(await watchAd())) { sfx.denied(); toast(adProblemText('spin')); return; }
   }
   const r = spin(viaAd);
   track('spin', { via_ad: viaAd, prize: r.slice.label });
@@ -725,7 +725,7 @@ $('doubleBtn').onclick = async () => {
   if (doubled) return;
   const db = $('doubleBtn') as HTMLButtonElement; db.disabled = true;
   const ok = await watchAd();
-  if (!ok) { db.disabled = false; sfx.denied(); toast('The ad didn\'t finish, so no bonus this time.'); return; }
+  if (!ok) { db.disabled = false; sfx.denied(); toast(adProblemText('bonus')); return; }
   doubled = true; addCoins(lastCoins); track('double_coins', { coins: lastCoins }); sfx.buy(); buzz([40, 40, 80]);
   $('stCoins').textContent = '+' + lastCoins * 2; db.classList.add('used'); $('doubleText').textContent = 'COINS DOUBLED!';
 };

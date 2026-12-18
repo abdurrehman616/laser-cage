@@ -49,23 +49,32 @@ export const adsLeftToday = () => Math.max(0, ADS.dailyCap - adsToday().count);
  * Show a rewarded ad. Resolves true if the player earned the reward.
  * No-Ads Pass owners get the reward straight away.
  */
+/** Why the last rewarded ad gave no reward, so the game can say so honestly. */
+export let adProblem: 'none' | 'cap' | 'unavailable' | 'closed' = 'none';
+export function adProblemText(what: string) {
+  return adProblem === 'cap' ? 'No more ads today. Come back tomorrow!'
+    : adProblem === 'unavailable' ? 'No ad available right now. Try again in a minute.'
+    : `The ad didn't finish, so no ${what} this time.`;
+}
 export async function rewardedAd(webFallback: () => Promise<boolean>): Promise<boolean> {
+  adProblem = 'none';
   if (profile.noAds) return true;
-  if (!adsLeftToday()) return false;
+  if (!adsLeftToday()) { adProblem = 'cap'; return false; }
   let ok = false;
   if (!native) ok = await webFallback();
-  else if (admob) {
+  else if (!admob) { adProblem = 'unavailable'; return false; }
+  else {
     try {
       if (!adReady) await preloadAd();
-      if (!adReady) return false;
+      if (!adReady) { adProblem = 'unavailable'; track('ad_failed', { reason: 'no_fill' }); return false; }
       adReady = false;
       const r = await admob.showRewardVideoAd();
       ok = !!r;
     } catch { ok = false; }
     preloadAd();
   }
-  if (ok) { adsToday().count++; save(); }
-  track(ok ? 'ad_reward' : 'ad_failed', { native });
+  if (ok) { adsToday().count++; save(); } else if (adProblem === 'none') adProblem = 'closed';
+  track(ok ? 'ad_reward' : 'ad_failed', { native, reason: adProblem });
   return ok;
 }
 
