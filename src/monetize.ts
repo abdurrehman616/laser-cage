@@ -1,7 +1,7 @@
 // Rewarded ads (AdMob), Google Play purchases, the daily spin wheel and gem exchange.
 // In a browser (development / web preview) ads and purchases run in a clearly labelled test mode.
 import { Capacitor } from '@capacitor/core';
-import { ADS, EXCHANGE, ITEMS, NOADS_DAILY_GEMS, PRODUCTS, Product, SPIN, SPIN_AD_EXTRA, SpinSlice, STARTER } from './config';
+import { ADS, INTERSTITIAL, EXCHANGE, ITEMS, NOADS_DAILY_GEMS, PRODUCTS, Product, SPIN, SPIN_AD_EXTRA, SpinSlice, STARTER } from './config';
 import { profile, save, grant } from './save';
 import { today } from './progress';
 import { FIREBASE } from './config';
@@ -30,8 +30,36 @@ export async function initAds() {
       const after = await admob.requestConsentInfo();
       privacyOptionsRequired = String(after.privacyOptionsRequirementStatus) === 'REQUIRED';
     } catch { /* consent not available */ }
-    preloadAd();
+    preloadAd(); preloadInter();
   } catch { admob = null; }
+}
+
+// ---------- between-match (interstitial) ads ----------
+let interReady = false, interLoading = false, lastAdAt = 0;
+async function preloadInter() {
+  if (!admob || interReady || interLoading || profile.noAds) return;
+  interLoading = true;
+  try { await admob.prepareInterstitial({ adId: ADS.interstitialUnit, isTesting: ADS.testMode }); interReady = true; }
+  catch { interReady = false; }
+  interLoading = false;
+}
+/** Count a finished (non-tutorial) match toward the next between-match ad. */
+export function matchFinishedForAds() { profile.inter.since++; save(); }
+/** Shows a between-match ad if it's due; resolves when the player can carry on. Never blocks for long. */
+export async function maybeInterstitial(): Promise<void> {
+  const it = profile.inter;
+  if (it.date !== today()) { it.date = today(); it.count = 0; }
+  const due = native && admob && !profile.noAds
+    && profile.stats.matches >= INTERSTITIAL.firstAfterMatches
+    && it.since >= INTERSTITIAL.everyMatches
+    && it.count < INTERSTITIAL.dailyCap
+    && Date.now() - lastAdAt > INTERSTITIAL.minGapSec * 1000;
+  if (!due) return;
+  if (!interReady) { preloadInter(); return; }    // not loaded yet: skip this time rather than make them wait
+  interReady = false;
+  try { await admob!.showInterstitial(); it.since = 0; it.count++; lastAdAt = Date.now(); save(); track('interstitial_shown'); }
+  catch { track('interstitial_failed'); }
+  preloadInter();
 }
 async function preloadAd() {
   if (!admob || adReady || adLoading) return;
@@ -69,7 +97,7 @@ export async function rewardedAd(webFallback: () => Promise<boolean>): Promise<b
       if (!adReady) { adProblem = 'unavailable'; track('ad_failed', { reason: 'no_fill' }); return false; }
       adReady = false;
       const r = await admob.showRewardVideoAd();
-      ok = !!r;
+      ok = !!r; lastAdAt = Date.now();
     } catch { ok = false; }
     preloadAd();
   }

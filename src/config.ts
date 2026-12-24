@@ -185,6 +185,8 @@ export const ADS = {
   testMode: false,         // LIVE ads: the game is public on Play. To test safely, add your phone as a test device in AdMob
   appId: 'ca-app-pub-5409396612454589~2005906644',
   rewardedUnit: 'ca-app-pub-5409396612454589/1762364062',
+  // between-match ads. The repo holds Google's sample unit; the real one is swapped in privately when building.
+  interstitialUnit: 'ca-app-pub-3940256099942544/1033173712',
   dailyCap: 12,            // max rewarded ads per day
 };
 
@@ -215,6 +217,14 @@ export const SPIN: SpinSlice[] = [
   { label: '40',   gems: 40,   weight: 5,  color: '#0b1240' },
 ];
 export const SPIN_AD_EXTRA = 2;
+
+/** Between-match (interstitial) ads: kept rare so they don't drive players away. */
+export const INTERSTITIAL = {
+  firstAfterMatches: 3,   // new players see none in their first matches
+  everyMatches: 2,        // at most one every 2 finished matches
+  minGapSec: 150,         // and never within 2.5 minutes of any other ad (rewarded included)
+  dailyCap: 10,
+};
 
 /** Coin boosters, bought with gems: more coins from your next matches (not the tutorial). */
 export interface Booster { id: string; mult: number; matches: number; gems: number; name: string }

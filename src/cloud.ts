@@ -76,16 +76,26 @@ export async function account(): Promise<{ id: string; google: boolean; name: st
  * if you reinstall or change phones. If that Google account already has a save (from another phone),
  * we switch to it and keep whichever has more progress.
  */
+/** Short reason for the last failed sign-in, shown to the player (helps us fix it). */
+export let signInError = '';
 export async function signInWithGoogle(): Promise<'ok' | 'switched' | 'cancel' | 'error'> {
-  const fb = await firebase(); if (!fb) return 'error';
+  signInError = '';
+  const fb = await firebase(); if (!fb) { signInError = 'no connection to the game server'; return 'error'; }
   const { GoogleAuthProvider, linkWithCredential, linkWithPopup, signInWithCredential } = fb.authMod;
   let cred: import('firebase/auth').OAuthCredential | null = null;
   try {
     if (Capacitor.isNativePlatform()) {
       // the phone's own Google account picker; we then sign in to Firebase here in the game
       const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
-      const r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true });
-      if (!r.credential?.idToken) return 'error';
+      let r;
+      try { r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true }); }
+      catch (e1) {
+        // Google's newer sign-in sheet (Credential Manager) fails on some phones: try the classic account picker
+        if (/cancel/i.test(String((e1 as Error)?.message ?? e1))) throw e1;
+        console.warn('Credential Manager sign-in failed, trying the classic picker', e1);
+        r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true, useCredentialManager: false });
+      }
+      if (!r.credential?.idToken) { signInError = 'Google gave no sign-in token'; return 'error'; }
       cred = GoogleAuthProvider.credential(r.credential.idToken);
       await linkWithCredential(fb.auth.currentUser!, cred);
     } else {
@@ -106,11 +116,12 @@ export async function signInWithGoogle(): Promise<'ok' | 'switched' | 'cancel' |
         fb.uid = u.uid;
         await pull();
         return 'switched';
-      } catch { return 'error'; }
+      } catch (e2) { signInError = (e2 as { code?: string }).code || String((e2 as Error)?.message ?? e2).slice(0, 80); return 'error'; }
     }
     if (code === 'auth/provider-already-linked') return 'ok';
     if (msg.includes('cancel') || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return 'cancel';
     console.warn('Google sign-in failed', e);
+    signInError = code || String((e as Error)?.message ?? e).slice(0, 80);
     return 'error';
   }
 }

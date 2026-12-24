@@ -7,12 +7,12 @@ import { buzz, playMusic, refreshMusic, sfx, unlockAudio } from './audio';
 import { addXp, arenaUnlocked, claimDaily, claimMission, dailyAvailable, matchXp, missions, missionsReady, nextUnlock, trackMatch } from './progress';
 import { EXCHANGE, PRODUCTS, SPIN, NOADS_DAILY_GEMS, STARTER } from './config';
 import { track, diagnostics, recentEvents } from './analytics';
-import { account, cloudState, initCloud, onCloudState, signInWithGoogle, signOutGoogle } from './cloud';
+import { account, cloudState, initCloud, onCloudState, signInError, signInWithGoogle, signOutGoogle } from './cloud';
 import { APP_VERSION, ONLINE } from './config';
 import { JoinMode, OnlineSession } from './net/online';
 import { ROOM_CODE_CHARS, ROOM_CODE_LEN } from './net/protocol';
 import { openOnboarding } from './onboard';
-import { adSpinsLeft, adsLeftToday, buyProduct, exchange, freeSpinReady, initAds, initStore, noAdsDaily, priceOf, privacyOptionsRequired, restorePurchases, rewardedAd, showPrivacyOptions, spin, adProblemText } from './monetize';
+import { adSpinsLeft, adsLeftToday, buyProduct, exchange, freeSpinReady, initAds, initStore, noAdsDaily, priceOf, privacyOptionsRequired, restorePurchases, rewardedAd, showPrivacyOptions, spin, adProblemText, maybeInterstitial, matchFinishedForAds } from './monetize';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = new ArenaView($('view') as HTMLCanvasElement, $('labels'));
@@ -23,7 +23,7 @@ view.onFlash = meHit => {
 };
 
 // ---------------- state ----------------
-type Screen = 'home' | 'shop' | 'settings' | 'howto' | 'daily' | 'missions' | 'spin' | 'online' | 'friends' | 'room' | 'botsetup' | 'onboard' | 'game' | 'pause' | 'result';
+type Screen = 'home' | 'play' | 'shop' | 'settings' | 'howto' | 'daily' | 'missions' | 'spin' | 'online' | 'friends' | 'room' | 'botsetup' | 'onboard' | 'game' | 'pause' | 'result';
 let screen: Screen = 'home';
 let match: Match | null = null;
 let paused = false;
@@ -32,7 +32,7 @@ const keys = new Set<string>();
 const diffMult: Record<Difficulty, number> = { easy: 1, normal: 1.5, hard: 2 };
 let dailyShown = false;
 
-const SCREENS: Screen[] = ['home', 'shop', 'settings', 'howto', 'daily', 'missions', 'spin', 'online', 'friends', 'room', 'botsetup', 'onboard', 'pause', 'result'];
+const SCREENS: Screen[] = ['home', 'play', 'shop', 'settings', 'howto', 'daily', 'missions', 'spin', 'online', 'friends', 'room', 'botsetup', 'onboard', 'pause', 'result'];
 const GEM = '<svg class="gem"><use href="#i-gem"/></svg>';
 let session: OnlineSession | null = null;
 function endSession() { session?.leave(); session = null; $('pingTag').hidden = true; $('netlost').hidden = true; }
@@ -94,9 +94,9 @@ function refreshHome() {
   $('dailyDot').hidden = !dailyAvailable() || !profile.tutorialDone;
   const ready = missionsReady(); $('missionDot').hidden = !ready; $('missionDot').textContent = String(ready);
   $('dailyBtn').hidden = $('missionsBtn').hidden = !profile.tutorialDone;
-  // home: one big PLAY (online), then VS BOTS and SHOP. Before the tutorial it's just the tutorial.
-  ($('playBtn').querySelector('.sub') as HTMLElement).textContent = !profile.tutorialDone ? 'TUTORIAL' : ONLINE.enabled ? 'ONLINE' : 'VS BOTS';
-  $('botsBtn').classList.toggle('locked', !profile.tutorialDone);
+  // home: one big PLAY that asks how you want to play. Before the tutorial it starts the tutorial.
+  ($('playBtn').querySelector('.sub') as HTMLElement).textContent = !profile.tutorialDone ? 'TUTORIAL' : '';
+  $('modeOnline').hidden = !ONLINE.enabled;
   // VS Bots popup: arena picker
   const a = arena(profile.arena), unlocked = arenaUnlocked(a.id);
   $('arenaName').textContent = a.name.toUpperCase();
@@ -109,7 +109,7 @@ function refreshHome() {
 
 // ---------------- toast / banner ----------------
 let toastTO = 0, bannerTO = 0;
-function toast(msg: string) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTO); toastTO = window.setTimeout(() => (t.hidden = true), 2400); }
+function toast(msg: string) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTO); toastTO = window.setTimeout(() => (t.hidden = true), Math.min(6000, 2400 + Math.max(0, msg.length - 40) * 45)); }
 const BANNER = { gold: 'var(--gold)', red: 'var(--red-hi)', blue: 'var(--blue-hi)', white: '#fff', green: 'var(--green-hi)' };
 function banner(text: string, sub = '', ms = 1100, color: string = BANNER.gold) {
   const b = $('banner'); b.innerHTML = ''; b.style.color = color;
@@ -144,9 +144,11 @@ $('arenaNext').onclick = () => stepArena(1);
 $('playBtn').onclick = () => {
   unlockAudio(); sfx.click();
   if (!profile.tutorialDone) return startMatch(true);
-  if (!ONLINE.enabled) return show('botsetup');
-  openOnline();
+  show('play');
 };
+$('modeOnline').onclick = () => { unlockAudio(); sfx.click(); openOnline(); };
+$('modeTutorial').onclick = () => { unlockAudio(); sfx.click(); startMatch(true); };
+$('tutBtn').onclick = () => { unlockAudio(); sfx.click(); startMatch(true); };
 $('botsBtn').onclick = () => {
   unlockAudio(); sfx.click();
   if (!profile.tutorialDone) { sfx.denied(); toast('Play the tutorial first!'); return; }
@@ -305,7 +307,7 @@ $('googleBtn').onclick = async () => {
       track('google_signin', { result: r });
       if (r === 'ok') { sfx.buy(); toast('Signed in! Your progress is safe.'); }
       else if (r === 'switched') { sfx.buy(); toast('Welcome back! Loaded your Google account.'); refreshHome(); }
-      else if (r === 'error') { sfx.denied(); toast('Couldn\'t sign in. Check your connection and try again.'); }
+      else if (r === 'error') { sfx.denied(); toast(`Couldn't sign in${signInError ? ` (${signInError})` : ''}. Check your connection and try again.`); track('google_signin_error', { reason: signInError.slice(0, 90) }); }
     }
   } finally { signingIn = false; refreshAccount(); }
 };
@@ -329,7 +331,7 @@ $('optSwap').onchange = e => { profile.swapSticks = (e.target as HTMLInputElemen
 $('optSound').onchange = e => { profile.sound = (e.target as HTMLInputElement).checked; save(); };
 $('optMusic').onchange = e => { profile.music = (e.target as HTMLInputElement).checked; save(); refreshMusic(); };
 $('optVibe').onchange = e => { profile.vibrate = (e.target as HTMLInputElement).checked; save(); };
-$('howBtn').onclick = () => { unlockAudio(); sfx.click(); show('howto'); };
+$('howBtn').onclick = () => { unlockAudio(); sfx.click(); startMatch(true); };   // the interactive tutorial
 $('howOk').onclick = () => { sfx.click(); $('settingsBtn').click(); };
 
 // ---------------- daily reward ----------------
@@ -584,20 +586,79 @@ $('spinGo').onclick = async () => {
   }, 4100);
 };
 
-// ---------------- coach (guided first match) ----------------
-function setCoach(text: string | null, pulse: 'move' | 'aim' | null = null) {
+// ---------------- interactive tutorial ----------------
+// The match clock stands still at each step until the player has tried the thing (or tapped NEXT).
+type TutStep = 'move' | 'aim' | 'ready' | 'remember' | 'hide' | 'hideaim' | 'wait' | 'locked' | 'result' | 'floor';
+const tut = { step: '' as TutStep | '', x: 0, z: 0, aim: 0, aimed: false };
+let coachNext: (() => void) | null = null;
+function setCoach(text: string | null, pulse: 'move' | 'aim' | null = null, opt: { step?: number; title?: string; next?: string; onNext?: () => void; bar?: boolean } = {}) {
   const c = $('coach');
-  if (!text) { c.hidden = true; } else { $('coachText').textContent = text; c.hidden = false; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; }
+  if (!text) { c.hidden = true; coachNext = null; }
+  else {
+    $('coachText').textContent = text;
+    $('coachTitle').textContent = opt.title ?? '';
+    $('coachStep').textContent = opt.step ? `STEP ${opt.step} OF 6` : 'TUTORIAL';
+    const nb = $('coachNext'); nb.hidden = !opt.next; if (opt.next) nb.textContent = opt.next; coachNext = opt.onNext ?? null;
+    c.hidden = false; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = '';
+  }
   $('movepad').classList.toggle('pulse', pulse === 'move');
   $('aimpad').classList.toggle('pulse', pulse === 'aim');
+  $('bar').classList.toggle('hl', !!(text && opt.bar));
 }
-const coach = { step: 0, aimed: false };
-function coachTick() {
-  // called every frame during the tutorial's first hide phase
-  const m = match; if (!m || !m.tutorial || m.round !== 1 || m.phase !== 'hide') return;
-  const me = m.me, moved = Math.hypot(me.x - me.seenX, me.z - me.seenZ);
-  if (coach.step === 1 && moved > 1.3) { coach.step = 2; setCoach('Now drag the AIM stick toward where a rival went.', 'aim'); }
-  else if (coach.step === 2 && coach.aimed) { coach.step = 3; setCoach('Nice! Hold your aim. LOCK is coming…'); }
+$('coachNext').onclick = () => { sfx.click(); const f = coachNext; coachNext = null; f?.(); };
+$('coachSkip').onclick = () => { sfx.click(); finishTutorial(false); };
+const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+function tutGo(step: TutStep) {
+  const m = match; if (!m || !m.tutorial) return;
+  tut.step = step; const me = m.me;
+  switch (step) {
+    case 'move': tut.x = me.x; tut.z = me.z;
+      return setCoach('Drag the MOVE stick at the bottom left to walk your character around.', 'move', { step: 1, title: 'MOVE' });
+    case 'aim': tut.aim = me.aim; tut.aimed = false;
+      return setCoach('Now drag the AIM stick at the bottom right to point your laser.', 'aim', { step: 2, title: 'AIM' });
+    case 'ready':
+      return setCoach('You can move and aim! Let\'s play a real round against 2 rivals.', null, { step: 2, title: 'NICE!', next: 'START ROUND', onNext: () => m.beginRounds() });
+    case 'remember': m.hold = true;
+      return setCoach('Your rivals show up for a few seconds. Remember where they stand! The bar at the top is the timer.', null,
+        { step: 3, title: 'REMEMBER', bar: true, next: 'GOT IT', onNext: () => { m.hold = false; setCoach('Remember their spots… they hide when the timer runs out!', null, { step: 3, title: 'REMEMBER', bar: true }); } });
+    case 'hide': m.hold = true; tut.x = me.x; tut.z = me.z;
+      return setCoach('Everyone is hiding, and only you can see yourself. Move to a new spot, off the pink outer ring: it falls at the end of the round!', 'move', { step: 4, title: 'HIDE' });
+    case 'hideaim': tut.aim = me.aim; tut.aimed = false;
+      return setCoach('Now aim your laser at where a rival was standing. They might still be there!', 'aim', { step: 4, title: 'AIM AT A RIVAL' });
+    case 'wait': m.hold = false; m.t = Math.min(m.t, 5);
+      return setCoach('When the timer runs out, the lasers lock and fire. Keep your aim!', null, { step: 4, title: 'GET READY', bar: true });
+    case 'locked':
+      return setCoach('Everyone appears and every laser fires at the same time.', null, { step: 5, title: 'REVEAL!' });
+    case 'result': {
+      m.hold = true;
+      const mine = m.shots.find(x => x.from === m.me);
+      return setCoach(mine?.hit ? `Your laser hit ${mine.hit.name}. Anyone hit by a laser is out!` : 'Your laser missed. Rivals move while hidden, so guess where they went, not just where they were.',
+        null, { step: 5, title: mine?.hit ? 'GREAT SHOT!' : 'MISSED!', next: 'NEXT', onNext: () => { m.hold = false; } });
+    }
+    case 'floor': m.hold = true;
+      return setCoach('The pink outer ring fell! Anyone standing on it is out. The floor shrinks every round, and the last player standing wins.', null,
+        { step: 6, title: 'FLOOR DROP', next: 'FINISH', onNext: () => finishTutorial(true) });
+  }
+}
+function tutTick() {
+  const m = match; if (!m || !m.tutorial || !tut.step) return;
+  const me = m.me;
+  if (tut.step === 'move' && Math.hypot(me.x - tut.x, me.z - tut.z) > 1.5) tutGo('aim');
+  else if (tut.step === 'aim' && (tut.aimed && angleGap(me.aim, tut.aim) > 0.7)) tutGo('ready');
+  else if (tut.step === 'hide' && Math.hypot(me.x - tut.x, me.z - tut.z) > 1.2 && m.safeFromDrop(me)) tutGo('hideaim');
+  else if (tut.step === 'hideaim' && tut.aimed && angleGap(me.aim, tut.aim) > 0.25) tutGo('wait');
+}
+/** Ends the tutorial (finished or skipped): first time gives 100 coins, then straight to choosing a mode. */
+function finishTutorial(done: boolean) {
+  const m = match; if (m) m.hold = false;
+  tut.step = ''; setCoach(null);
+  const first = !profile.tutorialDone;
+  if (first) { profile.tutorialDone = true; addCoins(100); }
+  track(done ? 'tutorial_complete' : 'tutorial_skip', { first });
+  paused = false;
+  show('home');
+  if (first) toast(done ? 'Tutorial done! +100 coins' : 'Tutorial skipped. +100 coins to get you started');
+  setTimeout(() => show('play'), first ? 900 : 300);
 }
 
 // ---------------- match ----------------
@@ -615,7 +676,7 @@ function buildSeats(bots: number): SeatSpec[] {
   return seats;
 }
 
-const PHASE_LABEL: Record<string, string> = { intro: 'REMEMBER!', hide: 'HIDE & AIM', lock: 'LOCKED', fire: 'FIRE!', drop: 'FLOOR DROP', over: '' };
+const PHASE_LABEL: Record<string, string> = { practice: 'PRACTICE', intro: 'REMEMBER!', hide: 'HIDE & AIM', lock: 'LOCKED', fire: 'FIRE!', drop: 'FLOOR DROP', over: '' };
 let lastSetup = { tutorial: false, online: false, room: '' };
 
 function startMatch(tutorial: boolean) {
@@ -631,7 +692,7 @@ function beginMatch(m: Match) {
   view.clearPreview(); $('labels').innerHTML = '';
   match = m;
   lastSetup = { tutorial: m.tutorial, online: m.online, room: m.online ? session?.roomCode ?? '' : '' };
-  coach.step = 0; coach.aimed = false;
+  tut.step = '';
   const ar = m.arena;
   view.setArena(ar);
   view.setMatch(m); view.setFloor(profile.equip.floor);
@@ -642,14 +703,14 @@ function beginMatch(m: Match) {
         $('roundTag').textContent = 'ROUND ' + e.round;
         banner('ROUND ' + e.round, e.final ? 'Final platform! Lasers get wider' : 'Remember where everyone is');
         sfx.round(); chips();
-        if (m.tutorial && e.round === 1) setCoach('These are your rivals. Remember where they stand!');
-        if (m.tutorial && e.round === 2) { setCoach('You\'ve got it! Now you\'re on your own. Good luck!'); setTimeout(() => { if (match === m && m.round === 2) setCoach(null); }, 3200); }
+        if (m.tutorial && e.round === 1) tutGo('remember');
         break;
       case 'phase':
         $('phaseTag').textContent = e.phase === 'drop' && m.final ? 'SUDDEN DEATH' : PHASE_LABEL[e.phase];
         if (e.phase === 'hide') banner('HIDE!', 'Everyone is invisible', 800, BANNER.blue);
-        if (m.tutorial && m.round === 1 && e.phase === 'hide') { coach.step = 1; setCoach('Everyone is invisible! Drag the MOVE stick to walk somewhere new.', 'move'); }
-        if (m.tutorial && m.round === 1 && e.phase === 'lock') setCoach('LOCK! Everyone appears and the lasers fire.');
+        if (m.tutorial && e.phase === 'practice') { $('roundTag').textContent = 'TUTORIAL'; tutGo('move'); }
+        if (m.tutorial && m.round === 1 && e.phase === 'hide') tutGo('hide');
+        if (m.tutorial && m.round === 1 && e.phase === 'lock') tutGo('locked');
         updateControls();
         break;
       case 'tick': sfx.tick(e.sec === 1); if (e.sec === 1) buzz(15); break;
@@ -663,19 +724,16 @@ function beginMatch(m: Match) {
           const v = e.victims[0];
           banner(e.victims.length > 1 ? `${e.victims.length} DOWN!` : meHit ? 'YOU\'RE OUT!' : `${v.name.toUpperCase()} IS OUT!`, meHit && m.online ? 'Now spectating' : '', meHit ? 1400 : 1000, meHit ? BANNER.red : BANNER.gold);
         } else banner('MISSED!', 'Everyone dodged', 900, BANNER.white);
-        if (m.tutorial && m.round === 1) {
-          const mine = m.shots.find(s => s.from === m.me);
-          setCoach(mine?.hit ? `Great shot! You got ${mine.hit.name}!` : 'Missed! The trick is guessing where they moved.');
-        }
+        if (m.tutorial && m.round === 1) setTimeout(() => { if (match === m) tutGo('result'); }, 700);
         chips(); updateControls();
         break;
       }
       case 'drop':
         sfx.drop(); buzz(30); if (e.fell.length) banner('FELL!', e.fell.map(p => p.name).join(' · '), 1000, BANNER.red); chips(); updateControls();
-        if (m.tutorial && m.round === 1) setCoach('The pink ring just fell! Never stand on pink tiles.');
+        if (m.tutorial && m.round === 1) setTimeout(() => { if (match === m) tutGo('floor'); }, 900);
         break;
       case 'sudden': banner('SUDDEN DEATH', 'Lasers get wider', 1000, BANNER.red); break;
-      case 'over': setCoach(null); updateControls(); setTimeout(() => { if (match === m && screen !== 'result') results(m); }, 1400); break;
+      case 'over': if (m.tutorial) { finishTutorial(true); break; } setCoach(null); updateControls(); setTimeout(() => { if (match === m && screen !== 'result') results(m); }, 1400); break;
     }
   });
   paused = false;
@@ -693,8 +751,9 @@ $('specLeave').onclick = () => {
 $('resumeBtn').onclick = () => { sfx.click(); paused = false; show('game'); };
 $('pauseBtn').addEventListener('click', () => { if (match?.online) paused = false; });
 $('quitBtn').onclick = () => { sfx.click(); paused = false; show('home'); };
-$('homeBtn').onclick = () => { sfx.click(); show('home'); };
-$('againBtn').onclick = () => { sfx.click(); if (lastSetup.room) return openOnline({ kind: 'join', code: lastSetup.room }); if (lastSetup.online) return openOnline(); if (!arenaUnlocked(currentArena())) return show('home'); startMatch(lastSetup.tutorial && !profile.tutorialDone); };
+// a between-match ad may show here (only when due: see INTERSTITIAL), then carry on
+$('homeBtn').onclick = async () => { sfx.click(); await maybeInterstitial(); show('home'); };
+$('againBtn').onclick = async () => { sfx.click(); await maybeInterstitial(); if (lastSetup.room) return openOnline({ kind: 'join', code: lastSetup.room }); if (lastSetup.online) return openOnline(); if (!arenaUnlocked(currentArena())) return show('home'); startMatch(lastSetup.tutorial && !profile.tutorialDone); };
 function pause() { if (!match || match.phase === 'over' || screen !== 'game') return; paused = true; show('pause'); }
 
 function chips() {
@@ -748,6 +807,7 @@ function results(m: Match) {
     if (!profile.boost.left) profile.boost.mult = 1;
   }
   if (m.online) { profile.online.matches++; if (won) profile.online.wins++; }
+  if (!m.tutorial) matchFinishedForAds();
   const firstTime = m.tutorial && !profile.tutorialDone;
   if (firstTime) { coins += 100; profile.tutorialDone = true; track('tutorial_complete', { won }); }
   const sub = firstTime ? 'Tutorial complete! Here are 100 bonus coins.'
@@ -809,7 +869,7 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   if (screen !== 'game' || !match?.controlled()) return;
   const g = view.screenToGround(e.clientX, e.clientY); if (!g) return;
-  if (e.pointerType === 'mouse' && !(e.buttons & 1)) { match.aimAtPoint(g.x, g.z); coach.aimed = true; }
+  if (e.pointerType === 'mouse' && !(e.buttons & 1)) { match.aimAtPoint(g.x, g.z); tut.aimed = true; }
   else if (dragging) match.setTarget(g.x, g.z);
 });
 addEventListener('pointerup', () => (dragging = false));
@@ -838,7 +898,7 @@ class Stick {
 const aimStick = new Stick($('aimpad'), (dx, dy) => {
   const c = match?.controlled(); if (!c) return;
   const a = view.screenDirToAngle(c.x, c.z, dx, dy);
-  if (a !== null) { match!.setAim(a); coach.aimed = true; }
+  if (a !== null) { match!.setAim(a); tut.aimed = true; }
 });
 const moveStick = new Stick($('movepad'));
 function applySwap() { $('app').classList.toggle('swap', profile.swapSticks); }
@@ -906,7 +966,7 @@ function frame(now: number) {
       match.update(STEP);
       acc -= STEP;
     }
-    coachTick();
+    tutTick();
     session?.frame(realDt);
     if (match) $('barFill').style.transform = `scaleX(${Math.max(0, match.t / match.tt)})`;
   } else if (match && screen === 'result') {
@@ -937,7 +997,7 @@ async function boot() {
     openOnboarding(profile.name, name => {
       profile.name = name; profile.onboarded = true; save(); track('onboarding_done');
       unlockAudio(); startMatch(true);
-    }, { click: () => { unlockAudio(); sfx.click(); } });
+    }, { click: () => { unlockAudio(); sfx.click(); } }, false);   // the hands-on tutorial teaches the rules now
   } else show('home');
   // the free online server sleeps when idle: poke it now so it's awake by the time you tap PLAY
   if (ONLINE.enabled && profile.tutorialDone) fetch(ONLINE.health, { mode: 'no-cors' }).catch(() => { /* offline */ });

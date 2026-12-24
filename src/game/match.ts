@@ -5,7 +5,7 @@ import { Tile, buildTiles, hexAt, hexKey, rayToCage } from './arena';
 import { botAim, botPlanRound, botStep } from './bots';
 
 export type Mode = 'bots';   // 'online' joins later, using these same rules on a server
-export type Phase = 'intro' | 'hide' | 'lock' | 'fire' | 'drop' | 'over';
+export type Phase = 'practice' | 'intro' | 'hide' | 'lock' | 'fire' | 'drop' | 'over';
 
 export interface Look { outfit: string; hat: string; hair: string; gun: string; fx: string; dance: string }
 
@@ -94,7 +94,13 @@ export class Match {
   on(fn: (e: MatchEvent) => void) { this.listeners.push(fn); }
   emit(e: MatchEvent) { this.listeners.forEach(f => f(e)); }
 
-  start() { this.nextRound(); }
+  /** Tutorial only: while true the clock stands still (the player is reading or trying something). */
+  hold = false;
+  /** A tutorial begins with free practice (only you on the floor) until beginRounds(). */
+  start() { if (this.tutorial) this.setPhase('practice', 0); else this.nextRound(); }
+  beginRounds() { if (this.phase === 'practice') this.nextRound(); }
+  /** True when standing on a tile that won't fall at the next floor drop. */
+  safeFromDrop(p: Player) { return hexAt(p.x, p.z).ring < this.ring; }
 
   // ---------- queries ----------
   onFloor(x: number, z: number) { const h = hexAt(x, z); return h.ring <= this.ring && !this.holes.has(hexKey(h.q, h.r)); }
@@ -104,14 +110,14 @@ export class Match {
   hitWidth() { return LASER.hitWidth + (this.final ? LASER.suddenDeathGrow * this.sudden : 0); }
 
   /** Players nobody may see right now. This is the heart of the hide-and-aim rule. */
-  isHidden(p: Player): boolean { return this.phase === 'hide' && !p.human && !this.spectating; }
+  isHidden(p: Player): boolean { return (this.phase === 'hide' || this.phase === 'practice') && !p.human && !this.spectating; }
   /** Online, after you're out: you watch the rest of the match and see everyone, even while they hide.
    *  (Only on the phone's mirror copy; the server decides what a spectator is sent.) */
   get spectating() { return this.mirror && this.online && !!this.me && !this.me.alive && this.phase !== 'over'; }
   anyHidden() { return this.players.some(p => p.alive && this.isHidden(p)); }
 
   /** Who the local input controls right now, if anyone. */
-  controlled(): Player | null { return this.phase === 'hide' && this.me?.alive ? this.me : null; }
+  controlled(): Player | null { return (this.phase === 'hide' || this.phase === 'practice') && this.me?.alive ? this.me : null; }
 
   /** Where a laser ends. When `ghost` is set it ignores players, so its length never gives away a hidden player. */
   laserEnd(p: Player, ghost = false): { x: number; z: number; hit: Player | null } {
@@ -223,7 +229,8 @@ export class Match {
       return;
     }
     if (this.phase === 'over') return;
-    this.t -= dt;
+    if (this.phase === 'practice') { if (this.me) this.stepToward(this.me, dt, PLAYER.speed); return; }
+    if (!this.hold) this.t -= dt;
     const sec = Math.ceil(this.t);
 
     switch (this.phase) {
@@ -236,7 +243,12 @@ export class Match {
         break;
       case 'hide':
         if (this.me) this.stepToward(this.me, dt, PLAYER.speed);
-        for (const b of this.alive) if (b.bot) { botStep(this, b, dt); this.stepToward(b, dt, PLAYER.speed * 0.92); botAim(this, b, dt); }
+        // tutorial round 1: one rival stays put (remembering where people stood pays off) and nobody aims at you
+        const lesson = this.tutorial && this.round === 1;
+        for (const b of this.alive) if (b.bot) {
+          if (lesson) { if (b.id !== 1 && !this.hold) { botStep(this, b, dt); this.stepToward(b, dt, PLAYER.speed * 0.92); } b.aim = Math.atan2(b.z, b.x); continue; }
+          botStep(this, b, dt); this.stepToward(b, dt, PLAYER.speed * 0.92); botAim(this, b, dt);
+        }
         // players may overlap while hidden: bumping into someone would reveal them
         if (sec <= 3 && sec > 0 && sec !== this.lastSec) { this.lastSec = sec; this.emit({ type: 'tick', sec }); }
         if (this.t <= 0) this.doLock();

@@ -17,6 +17,7 @@
     <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4h4v16H6zM14 4h4v16h-4z"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path fill="currentColor" d="M15.5 3.5L7 12l8.5 8.5 2.1-2.1L11.2 12l6.4-6.4z"/></symbol>
     <symbol id="i-friends" viewBox="0 0 24 24"><path fill="currentColor" d="M8.5 3.5a3.8 3.8 0 110 7.6 3.8 3.8 0 010-7.6zM1 20c0-3.9 3.3-7 7.5-7s7.5 3.1 7.5 7v1H1zM16.6 4.3a3.3 3.3 0 110 6.6c-.6 0-1.1-.1-1.6-.4a5.6 5.6 0 000-5.8c.5-.3 1-.4 1.6-.4zM17.6 13c3 .5 5.4 3 5.4 6v2h-5v-1c0-2.8-1.3-5.3-3.3-7 .9-.1 1.9-.1 2.9 0z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5a10.5 10.5 0 110 21 10.5 10.5 0 010-21zm-1.4 2.2A8.4 8.4 0 004 9h3.8c.4-1.9 1.4-3.8 2.8-5.3zm2.8 0c1.4 1.5 2.4 3.4 2.8 5.3H20a8.4 8.4 0 00-6.6-5.3zM12 4.3C10.9 5.6 10.1 7.2 9.8 9h4.4c-.3-1.8-1.1-3.4-2.2-4.7zM3.6 11a8.6 8.6 0 000 2h4c-.1-.7-.1-1.3 0-2zm6.1 0a10 10 0 000 2h4.6a10 10 0 000-2zm6.7 0c.1.7.1 1.3 0 2h4a8.6 8.6 0 000-2zM4 15a8.4 8.4 0 006.6 5.3c-1.4-1.5-2.4-3.4-2.8-5.3zm5.8 0c.3 1.8 1.1 3.4 2.2 4.7 1.1-1.3 1.9-2.9 2.2-4.7zm6.4 0c-.4 1.9-1.4 3.8-2.8 5.3A8.4 8.4 0 0020 15z"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path fill="currentColor" d="M18 2a3.5 3.5 0 11-2.9 5.5L8.8 10.6a3.6 3.6 0 010 2.8l6.3 3.1A3.5 3.5 0 1114 19c0-.3 0-.6.1-.8l-6.4-3.2a3.5 3.5 0 110-5.9l6.4-3.2A3.5 3.5 0 0118 2z"/></symbol>
     <symbol id="i-crown" viewBox="0 0 24 24"><path fill="currentColor" d="M2 7l5.5 4L12 4l4.5 7L22 7l-2 12H4zM4 20.5h16V22H4z"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><path fill="currentColor" d="M11 2h2v3h4a3 3 0 013 3v8a3 3 0 01-3 3H7a3 3 0 01-3-3V8a3 3 0 013-3h4V2zM8.5 10a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm7 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM9 15v1.5h6V15H9zM1 10h2v5H1zm20 0h2v5h-2zM8 20h8v2H8z"/></symbol>
@@ -96,7 +97,12 @@
     <div id="banner" class="off"></div>
     <div id="specbar" hidden><span class="eye"></span><div><b>SPECTATING</b><small id="specSub"></small></div><button id="specLeave" class="gbtn red" type="button">LEAVE</button></div>
     <div id="hint" hidden></div>
-    <div id="coach" hidden><b class="coachface">!</b><p id="coachText"></p></div>
+    <div id="coach" hidden>
+      <div class="coachtop"><b class="coachface">!</b><span id="coachStep" class="coachstep">STEP 1 OF 6</span><button id="coachSkip" class="coachskip" type="button">SKIP</button></div>
+      <h3 id="coachTitle"></h3>
+      <p id="coachText"></p>
+      <button id="coachNext" class="gbtn green" type="button" hidden>NEXT</button>
+    </div>
     <div id="movepad" class="pad move" hidden><span>MOVE</span><div class="knob"></div></div>
     <div id="aimpad" class="pad aim" hidden><span>AIM</span><div class="knob"></div></div>
 
@@ -120,12 +126,23 @@
       </div>
 
       <div class="dock">
-        <button id="playBtn" class="gbtn yellow play" type="button"><span class="big">PLAY</span><span class="sub">ONLINE</span></button>
-        <div class="dockrow three">
+        <button id="playBtn" class="gbtn yellow play" type="button"><span class="big">PLAY</span><span class="sub"></span></button>
+        <div class="dockrow">
           <button id="shopBtn" class="gbtn purple tile" type="button"><svg><use href="#i-bag"/></svg><span>SHOP</span></button>
-          <button id="friendsBtn" class="gbtn green tile" type="button"><svg><use href="#i-friends"/></svg><span>FRIENDS</span></button>
-          <button id="botsBtn" class="gbtn blue tile" type="button"><svg><use href="#i-bot"/></svg><span>VS BOTS</span></button>
+          <button id="tutBtn" class="gbtn blue tile" type="button"><svg><use href="#i-help"/></svg><span>HOW TO PLAY</span></button>
         </div>
+      </div>
+    </section>
+
+    <!-- PLAY: choose how to play -->
+    <section id="play" class="screen modal" hidden>
+      <div class="panel card">
+        <button class="gbtn sq red small closex" type="button" aria-label="Close" data-close><svg><use href="#i-close"/></svg></button>
+        <h2 class="ribbon">PLAY</h2>
+        <button id="modeOnline" class="mode-btn yellow" type="button"><svg><use href="#i-globe"/></svg><span><b>ONLINE</b><small>Real players from around the world</small></span></button>
+        <button id="botsBtn" class="mode-btn blue" type="button"><svg><use href="#i-bot"/></svg><span><b>VS BOTS</b><small>Play offline. Pick arena and difficulty</small></span></button>
+        <button id="friendsBtn" class="mode-btn green" type="button"><svg><use href="#i-friends"/></svg><span><b>FRIENDS</b><small>Private room: share a code to play together</small></span></button>
+        <button id="modeTutorial" class="linkbtn" type="button">How to play? Try the tutorial</button>
       </div>
     </section>
 

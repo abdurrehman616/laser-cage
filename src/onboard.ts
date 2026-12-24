@@ -83,18 +83,19 @@ const CARDS = [
 ];
 
 /** Shows the onboarding inside #onboard. Calls done(name) when the player taps PLAY on the last card. */
-export function openOnboarding(defaultName: string, done: (name: string) => void, sounds: { click: () => void }) {
+export function openOnboarding(defaultName: string, done: (name: string) => void, sounds: { click: () => void }, withCards = true) {
   const track = document.getElementById('obTrack')!, dots = document.getElementById('obDots')!, next = document.getElementById('obNext') as HTMLButtonElement;
-  const total = CARDS.length + 1;
+  const cardList = withCards ? CARDS : [];
+  const total = cardList.length + 1;
   track.innerHTML = '';
   const cards: HTMLElement[] = [];
-  CARDS.forEach(c => {
+  cardList.forEach(c => {
     const el = document.createElement('div'); el.className = 'obcard';
     el.innerHTML = `<div class="art">${c.art()}</div><span class="step">${c.step}</span><h2>${c.title}</h2><p>${c.text}</p>`;
     track.appendChild(el); cards.push(el);
   });
   const last = document.createElement('div'); last.className = 'obcard';
-  last.innerHTML = `<div class="art">${svg(arena({}) + player({ q: 0, r: 0, c: P.me, me: true }))}</div><span class="step">LAST STEP</span><h2>YOUR NAME</h2>
+  last.innerHTML = `<div class="art">${svg(arena({}) + player({ q: 0, r: 0, c: P.me, me: true }))}</div><span class="step">${withCards ? 'LAST STEP' : 'WELCOME!'}</span><h2>YOUR NAME</h2>
     <p>Other players see this in online matches.</p><input id="obName" class="namefield" type="text" maxlength="12" autocomplete="off" spellcheck="false" />`;
   track.appendChild(last); cards.push(last);
   const nameIn = last.querySelector('#obName') as HTMLInputElement; nameIn.value = defaultName;

@@ -38,6 +38,7 @@ export interface Profile {
   online: { matches: number; wins: number };
   // economy (v0.10)
   boost: { mult: number; left: number };   // active coin booster: multiplier and matches left
+  inter: { since: number; date: string; count: number };   // matches since the last between-match ad; ads today
 }
 
 const KEY = 'lasercage.profile.v1';
@@ -58,6 +59,7 @@ function fresh(): Profile {
     ads: { date: '', count: 0 }, spin: { date: '', freeUsed: false, adSpins: 0 }, noAdsGems: '', tokens: [],
     name: 'Player' + Math.floor(1000 + Math.random() * 9000), online: { matches: 0, wins: 0 },
     boost: { mult: 1, left: 0 },
+    inter: { since: 0, date: '', count: 0 },
   };
 }
 
