@@ -3,7 +3,7 @@
 // comes back when you sign in on a new phone. Off while Firebase is off.
 import { Capacitor } from '@capacitor/core';
 import { APP_VERSION } from './config';
-import { firebase, firebaseOn } from './firebase';
+import { firebase, firebaseError, firebaseOn } from './firebase';
 import { Profile, onSaved, profile, replaceProfile } from './save';
 
 // Device settings stay on each phone and are never copied to or from the cloud.
@@ -27,19 +27,21 @@ function toCloud(): Record<string, unknown> {
 
 let pushTimer = 0;
 async function push() {
-  const fb = await firebase(); if (!fb) { set('offline'); return; }
+  const fb = await firebase(); if (!fb) { cloudError = firebaseError; set('offline'); return; }
   try {
     await fb.fs.setDoc(fb.fs.doc(fb.db, 'players', fb.uid), {
       profile: toCloud(), score: progressScore(profile), appVersion: APP_VERSION, updatedAt: fb.fs.serverTimestamp(),
     });
-    set('synced');
-  } catch { set('offline'); }
+    cloudError = ''; set('synced');
+  } catch (e) { cloudError = (e as { code?: string }).code || 'save failed'; set('offline'); }
 }
 
 let restored: () => void = () => {};
+/** Why the cloud save last failed (e.g. permission-denied = Firestore rules not published). */
+export let cloudError = '';
 /** Compare the cloud copy with this phone and keep whichever has more progress. */
 async function pull() {
-  const fb = await firebase(); if (!fb) { set('offline'); return; }
+  const fb = await firebase(); if (!fb) { cloudError = firebaseError; set('offline'); return; }
   try {
     const snap = await fb.fs.getDoc(fb.fs.doc(fb.db, 'players', fb.uid));
     const cloud = snap.exists() ? (snap.data().profile as Profile | undefined) : undefined;
@@ -49,9 +51,9 @@ async function pull() {
       for (const k of DEVICE_ONLY) (keep as Record<string, unknown>)[k] = profile[k];
       replaceProfile({ ...cloud, ...keep });
       restored();
-      set('synced');
+      cloudError = ''; set('synced');
     } else await push();
-  } catch { set('offline'); }
+  } catch (e) { cloudError = (e as { code?: string }).code || 'save failed'; set('offline'); }
 }
 
 /** Start syncing. Call once at startup. */
@@ -80,7 +82,7 @@ export async function account(): Promise<{ id: string; google: boolean; name: st
 export let signInError = '';
 export async function signInWithGoogle(): Promise<'ok' | 'switched' | 'cancel' | 'error'> {
   signInError = '';
-  const fb = await firebase(); if (!fb) { signInError = 'no connection to the game server'; return 'error'; }
+  const fb = await firebase(); if (!fb) { signInError = firebaseError || 'no connection'; return 'error'; }
   const { GoogleAuthProvider, linkWithCredential, linkWithPopup, signInWithCredential } = fb.authMod;
   let cred: import('firebase/auth').OAuthCredential | null = null;
   try {
@@ -134,7 +136,7 @@ export async function signOutGoogle() {
     await fb.authMod.signOut(fb.auth);
     fb.uid = (await fb.authMod.signInAnonymously(fb.auth)).user.uid;
     await push();
-  } catch { set('offline'); }
+  } catch (e) { cloudError = (e as { code?: string }).code || 'save failed'; set('offline'); }
 }
 
 /** Your account id, shown in Settings so support can find your save. */

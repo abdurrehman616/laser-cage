@@ -16,6 +16,8 @@ type FB = {
 };
 
 let ready: Promise<FB | null> | null = null;
+/** Why the last connection attempt failed (a Firebase error code), shown in Settings to help fix setup problems. */
+export let firebaseError = '';
 
 export const firebaseOn = () => FIREBASE.enabled && !!FIREBASE.config.apiKey;
 
@@ -34,9 +36,11 @@ export function firebase(): Promise<FB | null> {
       const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache() });
       const functions = fnMod.getFunctions(app, FIREBASE.functionsRegion);
       const analytics = (await anMod.isSupported().catch(() => false)) && FIREBASE.config.measurementId ? anMod.getAnalytics(app) : null;
+      firebaseError = '';
       return { uid: user.uid, db, fs, auth, authMod, functions, fnMod, analytics, anMod };
     } catch (e) {
       console.warn('Firebase unavailable', e);
+      firebaseError = (e as { code?: string }).code || String((e as Error)?.message ?? e).slice(0, 80);
       ready = null;          // try again next time
       return null;
     }

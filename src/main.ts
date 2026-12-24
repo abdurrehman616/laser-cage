@@ -7,7 +7,7 @@ import { buzz, playMusic, refreshMusic, sfx, unlockAudio } from './audio';
 import { addXp, arenaUnlocked, claimDaily, claimMission, dailyAvailable, matchXp, missions, missionsReady, nextUnlock, trackMatch } from './progress';
 import { EXCHANGE, PRODUCTS, SPIN, NOADS_DAILY_GEMS, STARTER } from './config';
 import { track, diagnostics, recentEvents } from './analytics';
-import { account, cloudState, initCloud, onCloudState, signInError, signInWithGoogle, signOutGoogle } from './cloud';
+import { account, cloudError, cloudState, initCloud, onCloudState, signInError, signInWithGoogle, signOutGoogle } from './cloud';
 import { APP_VERSION, ONLINE } from './config';
 import { JoinMode, OnlineSession } from './net/online';
 import { ROOM_CODE_CHARS, ROOM_CODE_LEN } from './net/protocol';
@@ -283,7 +283,7 @@ function refreshAccount() {
   btn.hidden = st === 'off';
   $('acctLine').textContent = st === 'off' ? 'Guest. Your progress is saved on this phone.'
     : st === 'connecting' ? 'Connecting to your account…'
-    : st === 'offline' ? 'Offline. Progress will back up when you\'re online.'
+    : st === 'offline' ? `Offline. Progress will back up when you're online.${cloudError ? ` (${cloudError})` : ''}`
     : 'Guest. Progress is backed up to the cloud.';
   account().then(a => {
     if (!a || screen !== 'settings') return;
