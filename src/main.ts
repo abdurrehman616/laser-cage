@@ -614,6 +614,8 @@ function setCoach(text: string | null, pulse: 'move' | 'aim' | null = null, opt:
   $('movepad').classList.toggle('tutoff', on && tutFocus !== 'move');
   $('aimpad').classList.toggle('tutoff', on && tutFocus !== 'aim');
   $('pauseBtn').classList.toggle('tutoff', on);
+  $('movepad').classList.toggle('demo', on && tutFocus === 'move');
+  $('aimpad').classList.toggle('demo', on && tutFocus === 'aim');
   lastSpot = ''; updateSpot();
 }
 let lastSpot = '';

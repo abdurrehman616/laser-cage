@@ -14,7 +14,7 @@ interface Vis {
   beam: THREE.Mesh; glow: THREE.Mesh; dot: THREE.Mesh;
   beamMat: THREE.MeshBasicMaterial; glowMat: THREE.MeshBasicMaterial;
   label: HTMLDivElement;
-  lastX: number; lastZ: number; walk: number;
+  lastX: number; lastZ: number; walk: number; dust?: number;
   hit: number;                  // 1 → 0 after being hit (white flash)
 }
 
@@ -378,6 +378,16 @@ export class ArenaView {
         spawn(18, i => mats[i % 3 ? 0 : 1], () => new THREE.Vector3((R() - 0.5) * 5, R() * 4 + 1, (R() - 0.5) * 5), 9);
     }
   }
+  private puffGeo = new THREE.SphereGeometry(0.13, 8, 6);
+  private puff(x: number, z: number, _dx: number, _dz: number) {
+    const R = Math.random;
+    for (let i = 0; i < 2; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: i ? '#e8ecf8' : '#c9d0e6', transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false });
+      const m = new THREE.Mesh(this.puffGeo, mat);
+      m.position.set(x + (R() - 0.5) * 0.25, 0.1, z + (R() - 0.5) * 0.25);
+      this.fx.add(m); this.particles.push({ m, v: new THREE.Vector3((R() - 0.5) * 0.4, 0.35 + R() * 0.2, (R() - 0.5) * 0.4), life: 0.55, g: -0.2, spin: 0, grow: 1.4, mats: [mat] });
+    }
+  }
   /** Shop preview: play an effect next to the character. */
   previewBurst(style: FxStyle) { this.burst(0.9, 0.6, '#ff4d6d', style); }
 
@@ -551,6 +561,11 @@ export class ArenaView {
     const moved = Math.hypot(p.x - v.lastX, p.z - v.lastZ);
     v.lastX = p.x; v.lastZ = p.z;
     v.walk = moved > 0.001 ? v.walk + dt * 12 : v.walk * 0.8;
+    // footstep dust: little puffs left behind while walking, so movement is easy to see
+    if (rig.root.visible && !dead && !isPreview && moved > 0.001 && moved < 1) {
+      v.dust = (v.dust ?? 0) + moved;
+      if (v.dust > 0.32) { v.dust = 0; this.puff(p.x, p.z, 0, 0); }
+    }
     const swing = Math.sin(v.walk) * (moved > 0.001 ? 0.5 : 0);
     rig.legL.rotation.z = swing; rig.legR.rotation.z = -swing;
     rig.body.position.y = moved > 0.001 ? Math.abs(Math.sin(v.walk)) * 0.05 : 0;
