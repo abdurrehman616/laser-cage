@@ -2,6 +2,7 @@ import './styles.css';
 import { ARENAS, BOT_NAMES, DAILY_REWARDS, Difficulty, HAIR_COLORS, ITEMS, NPC_OUTFITS, REWARDS, SEAT_COLORS, Slot, arena, item, xpToNext, MAX_LEVEL, BOOSTERS } from './config';
 import { Look, Match, SeatSpec } from './game/match';
 import { ArenaView } from './render/scene';
+import { cageCorners } from './game/arena';
 import { addCoins, addGems, buy, equip, profile, save } from './save';
 import { buzz, playMusic, refreshMusic, sfx, unlockAudio } from './audio';
 import { addXp, arenaUnlocked, claimDaily, claimMission, dailyAvailable, matchXp, missions, missionsReady, nextUnlock, trackMatch } from './progress';
@@ -591,6 +592,8 @@ $('spinGo').onclick = async () => {
 type TutStep = 'move' | 'aim' | 'ready' | 'remember' | 'hide' | 'hideaim' | 'wait' | 'locked' | 'result' | 'floor';
 const tut = { step: '' as TutStep | '', x: 0, z: 0, aim: 0, aimed: false };
 let coachNext: (() => void) | null = null;
+type Focus = 'move' | 'aim' | 'bar' | null;
+let tutFocus: Focus = null;
 function setCoach(text: string | null, pulse: 'move' | 'aim' | null = null, opt: { step?: number; title?: string; next?: string; onNext?: () => void; bar?: boolean } = {}) {
   const c = $('coach');
   if (!text) { c.hidden = true; coachNext = null; }
@@ -604,7 +607,42 @@ function setCoach(text: string | null, pulse: 'move' | 'aim' | null = null, opt:
   $('movepad').classList.toggle('pulse', pulse === 'move');
   $('aimpad').classList.toggle('pulse', pulse === 'aim');
   $('bar').classList.toggle('hl', !!(text && opt.bar));
+  tutFocus = text ? (pulse ?? (opt.bar ? 'bar' : null)) : null;
+  const on = !!(text && match?.tutorial);
+  $('tutDim').toggleAttribute('hidden', !on);
+  // only the control being taught can be touched
+  $('movepad').classList.toggle('tutoff', on && tutFocus !== 'move');
+  $('aimpad').classList.toggle('tutoff', on && tutFocus !== 'aim');
+  $('pauseBtn').classList.toggle('tutoff', on);
+  lastSpot = ''; updateSpot();
 }
+let lastSpot = '';
+/** Cuts holes in the dark overlay: the arena always, plus the control for this step (with a glowing ring). */
+function updateSpot() {
+  if ($('tutDim').hasAttribute('hidden')) return;
+  const box = (l: number, t: number, r: number, b: number, rad: number) => [Math.round(l), Math.round(t), Math.round(r - l), Math.round(b - t), rad];
+  const holes: number[][] = [];
+  // arena: bounds of the cage on screen
+  let l = 1e9, t = 1e9, r = -1e9, b = -1e9;
+  for (const [x, z] of cageCorners()) for (const y of [0, 1.4]) {
+    const p = view.worldToScreen(x, y, z); l = Math.min(l, p.x); r = Math.max(r, p.x); t = Math.min(t, p.y); b = Math.max(b, p.y);
+  }
+  holes.push(box(Math.max(4, l - 6), t - 6, Math.min(innerWidth - 4, r + 6), b + 6, 28));
+  let ring: number[] | null = null;
+  if (tutFocus === 'move' || tutFocus === 'aim') {
+    const q = $(tutFocus === 'move' ? 'movepad' : 'aimpad').getBoundingClientRect();
+    ring = box(q.left - 10, q.top - 34, q.right + 10, q.bottom + 10, 26);
+  } else if (tutFocus === 'bar') {
+    const q = $('bar').getBoundingClientRect();
+    ring = box(q.left - 8, q.top - 8, q.right + 8, q.bottom + 8, 16);
+  }
+  if (ring) holes.push(ring);
+  const key = JSON.stringify(holes); if (key === lastSpot) return; lastSpot = key;
+  const rect = (h: number[]) => `<rect x="${h[0]}" y="${h[1]}" width="${h[2]}" height="${h[3]}" rx="${h[4]}"/>`;
+  $('tutHoles').innerHTML = holes.map(rect).join('');
+  $('tutRings').innerHTML = ring ? rect(ring) : '';
+}
+addEventListener('resize', () => { lastSpot = ''; updateSpot(); });
 $('coachNext').onclick = () => { sfx.click(); const f = coachNext; coachNext = null; f?.(); };
 $('coachSkip').onclick = () => { sfx.click(); finishTutorial(false); };
 const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -613,22 +651,23 @@ function tutGo(step: TutStep) {
   tut.step = step; const me = m.me;
   switch (step) {
     case 'move': tut.x = me.x; tut.z = me.z;
-      return setCoach('Drag the MOVE stick at the bottom left to walk your character around.', 'move', { step: 1, title: 'MOVE' });
+      return setCoach('Drag the MOVE stick at the bottom left to walk your character around.', 'move', { step: 1, title: 'MOVE', next: 'NEXT', onNext: () => tutGo('aim') });
     case 'aim': tut.aim = me.aim; tut.aimed = false;
-      return setCoach('Now drag the AIM stick at the bottom right to point your laser.', 'aim', { step: 2, title: 'AIM' });
+      return setCoach('Now drag the AIM stick at the bottom right to point your laser.', 'aim', { step: 2, title: 'AIM', next: 'NEXT', onNext: () => tutGo('ready') });
     case 'ready':
       return setCoach('You can move and aim! Let\'s play a real round against 2 rivals.', null, { step: 2, title: 'NICE!', next: 'START ROUND', onNext: () => m.beginRounds() });
     case 'remember': m.hold = true;
       return setCoach('Your rivals show up for a few seconds. Remember where they stand! The bar at the top is the timer.', null,
-        { step: 3, title: 'REMEMBER', bar: true, next: 'GOT IT', onNext: () => { m.hold = false; setCoach('Remember their spots… they hide when the timer runs out!', null, { step: 3, title: 'REMEMBER', bar: true }); } });
+        { step: 3, title: 'REMEMBER', bar: true, next: 'GOT IT', onNext: () => { m.hold = false; setCoach('Remember their spots… they hide when the timer runs out!', null, { step: 3, title: 'REMEMBER', bar: true, next: 'NEXT', onNext: () => { m.t = Math.min(m.t, 0.05); } }); } });
     case 'hide': m.hold = true; tut.x = me.x; tut.z = me.z;
-      return setCoach('Everyone is hiding, and only you can see yourself. Move to a new spot, off the pink outer ring: it falls at the end of the round!', 'move', { step: 4, title: 'HIDE' });
+      return setCoach('Everyone is hiding, and only you can see yourself. Move to a new spot, off the pink outer ring: it falls at the end of the round!', 'move', { step: 4, title: 'HIDE', next: 'NEXT', onNext: () => tutGo('hideaim') });
     case 'hideaim': tut.aim = me.aim; tut.aimed = false;
-      return setCoach('Now aim your laser at where a rival was standing. They might still be there!', 'aim', { step: 4, title: 'AIM AT A RIVAL' });
+      return setCoach('Now aim your laser at where a rival was standing. They might still be there!', 'aim', { step: 4, title: 'AIM AT A RIVAL', next: 'NEXT', onNext: () => tutGo('wait') });
     case 'wait': m.hold = false; m.t = Math.min(m.t, 5);
-      return setCoach('When the timer runs out, the lasers lock and fire. Keep your aim!', null, { step: 4, title: 'GET READY', bar: true });
-    case 'locked':
-      return setCoach('Everyone appears and every laser fires at the same time.', null, { step: 5, title: 'REVEAL!' });
+      return setCoach('When the timer runs out, the lasers lock and fire. Keep your aim!', null, { step: 4, title: 'GET READY', bar: true, next: 'LOCK IN', onNext: () => { m.t = Math.min(m.t, 0.05); } });
+    case 'locked': m.hold = true;
+      return setCoach('Time\'s up! Every laser is locked. When they fire, everyone appears at the same time.', null,
+        { step: 5, title: 'LOCKED!', next: 'FIRE!', onNext: () => { m.hold = false; setCoach(null); } });
     case 'result': {
       m.hold = true;
       const mine = m.shots.find(x => x.from === m.me);
@@ -966,7 +1005,7 @@ function frame(now: number) {
       match.update(STEP);
       acc -= STEP;
     }
-    tutTick();
+    tutTick(); updateSpot();
     session?.frame(realDt);
     if (match) $('barFill').style.transform = `scaleX(${Math.max(0, match.t / match.tt)})`;
   } else if (match && screen === 'result') {

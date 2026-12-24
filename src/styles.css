@@ -501,3 +501,11 @@ button.coins { cursor: pointer; color: inherit; }
 .mode-btn small { font-family: var(--f-body, inherit); font-weight: 700; font-size: 13px; line-height: 1.2; text-shadow: var(--stroke); opacity: .95; }
 .linkbtn { border: 0; background: none; color: var(--soft); font-family: var(--f-display); font-size: 15px; text-decoration: underline; text-shadow: var(--stroke); padding: 6px; }
 .gbtn.play .sub:empty { display: none; }
+
+/* tutorial spotlight: everything dark except the arena and the control being taught */
+#tutDim { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+#tutRings rect { fill: none; stroke: var(--gold); stroke-width: 4; filter: drop-shadow(0 0 8px rgba(255,207,51,.9)); animation: tutRing 1s ease-in-out infinite; }
+@keyframes tutRing { 50% { stroke-opacity: .45; } }
+#coach { z-index: 6; }
+.tutoff { pointer-events: none !important; }
+@media (prefers-reduced-motion: reduce) { #tutRings rect { animation: none; } }

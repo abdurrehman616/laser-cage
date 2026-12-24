@@ -22,6 +22,11 @@ async function stick(pad, dx, dy, ms = 900) {
 check(await pg.isVisible('#onboard') && (await pg.locator('.obcard').count()) === 1, 'first launch asks only for a name (no picture cards)');
 await shot('name'); await pg.fill('#obName', 'Zara'); await pg.click('#obNext');
 await waitTitle('MOVE'); await pg.waitForTimeout(400); await shot('step1-move');
+const dim = await pg.evaluate(() => ({ on: !document.getElementById('tutDim').hasAttribute('hidden'), holes: document.querySelectorAll('#tutHoles rect').length, ring: document.querySelectorAll('#tutRings rect').length,
+  aimOff: getComputedStyle(document.getElementById('aimpad')).pointerEvents, pauseOff: getComputedStyle(document.getElementById('pauseBtn')).pointerEvents }));
+check(dim.on && dim.holes === 2 && dim.ring === 1, 'screen is dark except the arena and the MOVE stick (' + JSON.stringify(dim) + ')');
+check(dim.aimOff === 'none' && dim.pauseOff === 'none', 'only the MOVE stick can be touched on step 1');
+check(await pg.isVisible('#coachNext'), 'step 1 has a NEXT button');
 check(await pg.evaluate(() => window.__lc.match.phase) === 'practice', 'tutorial starts with practice: only you on the floor');
 check(await pg.evaluate(() => window.__lc.match.players.filter(p => !p.human).every(p => window.__lc.match.isHidden(p))), 'rivals are hidden during practice');
 await stick('#movepad', 0, -50, 1200);
@@ -44,7 +49,8 @@ for (let i = 0; i < 6 && (await title()) === 'HIDE'; i++) {
 await waitTitle('AIM AT A RIVAL'); await shot('step4-aim');
 await stick('#aimpad', 40, -30, 500);
 await waitTitle('GET READY'); await shot('step4-wait');
-await waitTitle('REVEAL!', 15000); await pg.waitForTimeout(500); await shot('step5-reveal');
+await waitTitle('LOCKED!', 15000); await pg.waitForTimeout(500); await shot('step5-locked');
+await pg.click('#coachNext');
 await pg.waitForFunction(() => ['GREAT SHOT!', 'MISSED!'].includes(document.getElementById('coachTitle').textContent), null, { timeout: 15000 });
 check(await pg.evaluate(() => window.__lc.match.me.alive), 'you survive the tutorial round (rivals don\'t shoot you)');
 await shot('step5-result'); console.log('  result: ' + await title());
@@ -56,6 +62,13 @@ await pg.waitForSelector('#play:not([hidden])', { timeout: 5000 }); await pg.wai
 const prof = await pg.evaluate(() => ({ done: window.__lc.profile.tutorialDone, coins: window.__lc.profile.coins, name: window.__lc.profile.name }));
 check(prof.done && prof.name === 'Zara', 'tutorial marked done, name saved (' + JSON.stringify(prof) + ')');
 check(await pg.isVisible('#modeOnline') && await pg.isVisible('#botsBtn') && await pg.isVisible('#friendsBtn'), 'PLAY asks: Online, Vs Bots or Friends');
+check(await pg.evaluate(() => document.getElementById('tutDim').hasAttribute('hidden')), 'dark overlay is gone after the tutorial');
+// NEXT alone walks through the practice steps
+await pg.click('#play [data-close]'); await pg.click('#tutBtn');
+await waitTitle('MOVE'); await pg.click('#coachNext'); await waitTitle('AIM'); await shot('next-aim');
+check(await pg.evaluate(() => getComputedStyle(document.getElementById('movepad')).pointerEvents === 'none' && getComputedStyle(document.getElementById('aimpad')).pointerEvents !== 'none'), 'on the AIM step only the AIM stick is live');
+await pg.click('#coachNext'); await waitTitle('NICE!');
+await pg.click('#coachSkip'); await pg.waitForSelector('#play:not([hidden])', { timeout: 5000 });
 // skip path from Settings > How to play
 await pg.click('#play [data-close]'); await pg.click('#tutBtn');
 await waitTitle('MOVE'); await pg.click('#coachSkip');
