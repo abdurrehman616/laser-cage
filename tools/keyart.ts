@@ -68,22 +68,22 @@ const tmpV = new THREE.Vector3();
 /** Pose every player and their laser.  fire(i) -> 0..1 how far the beam has grown (0 = off), plus a flash 0..1 right after firing. */
 function pose(t: number, fire: (i: number) => { p: number; flash: number; fade: number }, walk: number) {
   rigs.forEach((c, i) => {
-    const b = base[i], w = t * 0.9 * walk + i * 1.3;
+    const b = base[i], w = t * 1.5708 * walk + i * 1.3;
     const x = b.x + Math.cos(w) * 0.5 * walk, z = b.z + Math.sin(w) * 0.5 * walk;
     const f = fire(i);
-    const aim = b.aim + Math.sin(t * 0.8 + i * 2.1) * 0.4 * walk;
-    c.root.position.set(x, Math.abs(Math.sin(t * 9 + i)) * 0.05 * walk, z); c.root.rotation.y = -aim;
-    const sw = Math.sin(t * 10 + i) * 0.55 * walk; c.legL.rotation.z = sw; c.legR.rotation.z = -sw;
+    const aim = b.aim + Math.sin(t * 1.5708 + i * 2.1) * 0.4 * walk;
+    c.root.position.set(x, Math.abs(Math.sin(t * 4.7124 + i)) * 0.05 * walk, z); c.root.rotation.y = -aim;
+    const sw = Math.sin(t * 9.4248 + i) * 0.55 * walk; c.legL.rotation.z = sw; c.legR.rotation.z = -sw;
     c.body.rotation.z = 0.22 * f.flash;                         // recoil
     c.tipMat.emissiveIntensity = 0.6 + 3 * f.flash;
     c.root.updateMatrixWorld(true); const tip = new THREE.Vector3(); c.gunTip.getWorldPosition(tip);
     const dir = new THREE.Vector3(Math.cos(aim), 0, Math.sin(aim)); let L = 0; while (L < 30 && Math.hypot(tip.x + dir.x * L, tip.z + dir.z * L) < 9.1) L += 0.05;
-    const bm = beams[i], on = f.p > 0.001, len = Math.max(0.01, L * f.p), th = (1 + 0.18 * Math.sin(t * 22 + i * 1.7) + 0.9 * f.flash) * (1 - f.fade);
+    const bm = beams[i], on = f.p > 0.001, len = Math.max(0.01, L * f.p), th = (1 + 0.18 * Math.sin(t * 21.991 + i * 1.7) + 0.9 * f.flash) * (1 - f.fade);
     bm.grp.visible = on && th > 0.02; bm.grp.position.copy(tip).addScaledVector(dir, len / 2); bm.grp.lookAt(tmpV.copy(tip).addScaledVector(dir, L)); bm.grp.scale.set(th, th, len);
     bm.pl.visible = on; bm.pl.position.copy(tip).addScaledVector(dir, len / 2).setY(.6); bm.pl.intensity = 6 * f.p * (1 - f.fade);
     bm.muzzle.position.copy(tip); bm.muzzle.scale.setScalar(0.4 + 1.6 * f.flash); bm.muzzle.material.opacity = on ? 0.5 + 0.5 * f.flash : 0;
     const end = tmpV.copy(tip).addScaledVector(dir, len), landed = f.p > 0.98 && f.fade < 1;
-    const flick = 0.8 + 0.4 * Math.abs(Math.sin(t * 37 + i * 5));
+    const flick = 0.8 + 0.4 * Math.abs(Math.sin(t * 37.699 + i * 5));
     bm.hit.position.copy(end); bm.hit.scale.setScalar(landed ? 1.4 * flick * (1 - f.fade) : 0.001); bm.hit.material.opacity = landed ? 0.9 : 0;
     bm.hitCore.position.copy(end); bm.hitCore.scale.setScalar(landed ? 0.5 * flick * (1 - f.fade) : 0.001); bm.hitCore.material.opacity = landed ? 1 : 0;
     bm.hitPl.position.copy(end); bm.hitPl.intensity = landed ? 5 * flick * (1 - f.fade) : 0;
@@ -100,17 +100,18 @@ const clamp = (x: number) => Math.max(0, Math.min(1, x)), eo = (p: number) => 1 
 (window as any).renderAt = (t: number, mode: string) => {
   let ang: number, h: number, d: number, ly = 2.2;
   if (mode === 'title') { const p = eo(clamp(t / 3.4)); ang = -0.7 + 0.7 * p; h = 3.4 + 6.1 * p; d = 11.6 + 3.4 * p; ly = 0.8 + 1.8 * p; }
+  else if (mode === 'loop') { ang = 0.16 * Math.sin(t * 1.5708); h = 9.2 + 0.4 * Math.sin(t * 1.5708 + 1); d = 14.6; ly = 1.6; }
   else { ang = -0.05 + t * 0.05; h = 9.5 - t * 0.12; d = 15 - t * 0.25; ly = 2.6; }
   cam.position.set(Math.sin(ang) * d, h, Math.cos(ang) * d); cam.lookAt(0, ly, 0.5);
-  const eo2 = (p: number) => 1 - Math.pow(1 - p, 3), P = 1.7;
+  const eo2 = (p: number) => 1 - Math.pow(1 - p, 3), P = mode === 'loop' ? 2 : 1.7;
   pose(t, i => {
-    const start = (mode === 'title' ? 0.45 : 0.1) + i * 0.11;
+    const start = (mode === 'title' ? 0.45 : 0.1) + i * 0.11 - (mode === 'loop' ? 4 : 0);
     if (t < start) return { p: 0, flash: 0, fade: 0 };
     const ph = (t - start) % P;
     if (ph > 1.05) return { p: 0, flash: 0, fade: 0 };          // reload: beam off while they turn
     return { p: eo2(Math.min(1, ph / 0.12)), flash: Math.max(0, 1 - ph / 0.22), fade: Math.max(0, (ph - 0.85) / 0.2) };
   }, 1);
-  mats[2].emissiveIntensity = 0.35 + 0.25 * Math.sin(t * 6);
+  mats[2].emissiveIntensity = 0.35 + 0.25 * Math.sin(t * 6.2832);
   // end: the pink outer ring falls away, tile by tile
   tiles.forEach((tl, i) => {
     if (mode !== 'end' || tl.ring < RINGS || base.some(c => Math.hypot(c.x - tl.x, c.z - tl.z) < 1.6)) { tl.m.position.y = -0.175; tl.m.rotation.set(0, 0, 0); return; }
