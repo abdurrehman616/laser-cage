@@ -15,6 +15,16 @@ const native = Capacitor.isNativePlatform();
 type AdMobT = typeof import('@capacitor-community/admob').AdMob;
 let admob: AdMobT | null = null;
 let adReady = false, adLoading = false;
+/** Last reason Google gave for not loading an ad, e.g. "3 no fill". Shown in brackets so problems are easy to diagnose. */
+export let adError = '';
+function noteAdError(e: unknown, kind: string) {
+  const o = (e ?? {}) as { code?: number | string; message?: string; errorMessage?: string };
+  const msg = String(o.message ?? o.errorMessage ?? e ?? '');
+  const code = o.code ?? (msg.match(/code[^0-9]*(\d+)/i)?.[1] ?? '');
+  const name: Record<string, string> = { '0': 'internal error', '1': 'invalid request', '2': 'network error', '3': 'no fill', '8': 'app id missing', '9': 'no fill' };
+  adError = `${code !== '' ? code + ' ' : ''}${name[String(code)] ?? msg.slice(0, 60)}`.trim();
+  track('ad_load_error', { kind, code: String(code), msg: msg.slice(0, 90) });
+}
 export let privacyOptionsRequired = false;
 
 export async function initAds() {
@@ -31,7 +41,7 @@ export async function initAds() {
       privacyOptionsRequired = String(after.privacyOptionsRequirementStatus) === 'REQUIRED';
     } catch { /* consent not available */ }
     preloadAd(); preloadInter();
-  } catch { admob = null; }
+  } catch (e) { admob = null; noteAdError(e, 'init'); }
 }
 
 // ---------- between-match (interstitial) ads ----------
@@ -40,7 +50,7 @@ async function preloadInter() {
   if (!admob || interReady || interLoading || profile.noAds) return;
   interLoading = true;
   try { await admob.prepareInterstitial({ adId: ADS.interstitialUnit, isTesting: ADS.testMode }); interReady = true; }
-  catch { interReady = false; }
+  catch (e) { interReady = false; noteAdError(e, 'interstitial'); }
   interLoading = false;
 }
 /** Count a finished (non-tutorial) match toward the next between-match ad. */
@@ -64,8 +74,8 @@ export async function maybeInterstitial(): Promise<void> {
 async function preloadAd() {
   if (!admob || adReady || adLoading) return;
   adLoading = true;
-  try { await admob.prepareRewardVideoAd({ adId: ADS.rewardedUnit, isTesting: ADS.testMode }); adReady = true; }
-  catch { adReady = false; }
+  try { await admob.prepareRewardVideoAd({ adId: ADS.rewardedUnit, isTesting: ADS.testMode }); adReady = true; adError = ''; }
+  catch (e) { adReady = false; noteAdError(e, 'rewarded'); }
   adLoading = false;
 }
 export async function showPrivacyOptions() { try { await admob?.showPrivacyOptionsForm(); } catch { /* ignore */ } }
@@ -81,7 +91,7 @@ export const adsLeftToday = () => Math.max(0, ADS.dailyCap - adsToday().count);
 export let adProblem: 'none' | 'cap' | 'unavailable' | 'closed' = 'none';
 export function adProblemText(what: string) {
   return adProblem === 'cap' ? 'No more ads today. Come back tomorrow!'
-    : adProblem === 'unavailable' ? 'No ad available right now. Try again in a minute.'
+    : adProblem === 'unavailable' ? `No ad available right now. Try again in a minute.${adError ? ` (${adError})` : ''}`
     : `The ad didn't finish, so no ${what} this time.`;
 }
 export async function rewardedAd(webFallback: () => Promise<boolean>): Promise<boolean> {
@@ -98,7 +108,7 @@ export async function rewardedAd(webFallback: () => Promise<boolean>): Promise<b
       adReady = false;
       const r = await admob.showRewardVideoAd();
       ok = !!r; lastAdAt = Date.now();
-    } catch { ok = false; }
+    } catch (e) { ok = false; noteAdError(e, 'show'); }
     preloadAd();
   }
   if (ok) { adsToday().count++; save(); } else if (adProblem === 'none') adProblem = 'closed';
