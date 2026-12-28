@@ -30,7 +30,7 @@ const hex = new THREE.CylinderGeometry(0.95, 0.95, 0.3, 6);
 const mats = { inner: new THREE.MeshStandardMaterial({ color: '#8a94b4', roughness: 0.6 }), mid: new THREE.MeshStandardMaterial({ color: '#6c7698', roughness: 0.6 }),
   warn: new THREE.MeshStandardMaterial({ color: '#ff8fb0', roughness: 0.55, emissive: '#ff4d7a', emissiveIntensity: 0.15 }) };
 const RINGS = +(q.get('rings') ?? 2);
-for (const t of buildTiles(RINGS)) {
+for (const t of q.get('floor') === '0' ? [] : buildTiles(RINGS)) {
   const m = new THREE.Mesh(hex, t.ring >= RINGS ? mats.warn : t.ring === 0 ? mats.inner : mats.mid);
   m.position.set(t.x, -0.15, t.z); m.receiveShadow = true; scene.add(m);
 }
@@ -42,7 +42,7 @@ const aim = +(q.get('aim') ?? 0.55);           // radians; 0 = +x
 hero.root.rotation.y = -aim; hero.root.position.set(0, 0, 0); scene.add(hero.root);
 
 // cage fence: posts + see-through chain-link panels around the floor
-{
+if (q.get('fence') !== '0') {
   const FR = RINGS * 1.5 + 1.6, H = 2.1;
   const lk = document.createElement('canvas'); lk.width = lk.height = 64; const g = lk.getContext('2d')!;
   g.strokeStyle = '#e9eef1'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke();
