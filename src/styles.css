@@ -523,3 +523,5 @@ button.coins { cursor: pointer; color: inherit; }
   40% { transform: translate(-30%,-34%); } 60% { transform: translate(0,-46%); } 80% { opacity: .95; transform: translate(34%,-30%); } 100% { transform: translate(44%,0); opacity: 0; } }
 @keyframes knobWait { 50% { filter: brightness(1.15); } }
 @media (prefers-reduced-motion: reduce) { .pad.demo .ghost { animation: none !important; opacity: .8; transform: translate(0,-40%); } }
+
+#acctLine { white-space: pre-line; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }

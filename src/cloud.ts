@@ -1,7 +1,8 @@
 // Cloud save: keeps a copy of your progress in Firestore under your account.
 // The phone copy is always the one you play with; the cloud copy is a backup that
 // comes back when you sign in on a new phone. Off while Firebase is off.
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { track } from './analytics';
 import { APP_VERSION } from './config';
 import { firebase, firebaseError, firebaseOn } from './firebase';
 import { Profile, onSaved, profile, replaceProfile } from './save';
@@ -80,6 +81,16 @@ export async function account(): Promise<{ id: string; google: boolean; name: st
  */
 /** Short reason for the last failed sign-in, shown to the player (helps us fix it). */
 export let signInError = '';
+/** Google's error plus the SHA-1 this copy is signed with: compare it with the fingerprints in Firebase. */
+async function signInDiag(msg: string): Promise<string> {
+  try {
+    const p = registerPlugin<{ get(): Promise<{ current: string[]; history: string[] }> }>('SignerInfo');
+    const r = await p.get(); signerSha1 = r.current[0] ?? '';
+    track('google_signin_diag', { msg: msg.slice(0, 90), sha1: signerSha1.slice(0, 59), keys: String(r.history.length || r.current.length) });
+  } catch { /* old build without the plugin */ }
+  return msg;
+}
+export let signerSha1 = '';
 export async function signInWithGoogle(): Promise<'ok' | 'switched' | 'cancel' | 'error'> {
   signInError = '';
   const fb = await firebase(); if (!fb) { signInError = firebaseError || 'no connection'; return 'error'; }
@@ -92,10 +103,18 @@ export async function signInWithGoogle(): Promise<'ok' | 'switched' | 'cancel' |
       let r;
       try { r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true }); }
       catch (e1) {
+        const m1 = String((e1 as Error)?.message ?? e1);
+        if (/cancel/i.test(m1)) throw e1;
+        // a setup problem ("developer console", code 10 / 28444) fails the same way in both pickers: don't ask twice
+        if (/developer|28444|\b10\b/i.test(m1)) { signInError = await signInDiag(m1); return 'error'; }
         // Google's newer sign-in sheet (Credential Manager) fails on some phones: try the classic account picker
-        if (/cancel/i.test(String((e1 as Error)?.message ?? e1))) throw e1;
         console.warn('Credential Manager sign-in failed, trying the classic picker', e1);
-        r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true, useCredentialManager: false });
+        try { r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true, useCredentialManager: false }); }
+        catch (e2) {
+          const m2 = String((e2 as Error)?.message ?? e2);
+          if (/cancel/i.test(m2)) throw e2;
+          signInError = await signInDiag(`${m1.slice(0, 70)} | ${m2.slice(0, 40)}`); return 'error';
+        }
       }
       if (!r.credential?.idToken) { signInError = 'Google gave no sign-in token'; return 'error'; }
       cred = GoogleAuthProvider.credential(r.credential.idToken);

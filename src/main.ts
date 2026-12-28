@@ -8,7 +8,7 @@ import { buzz, playMusic, refreshMusic, sfx, unlockAudio } from './audio';
 import { addXp, arenaUnlocked, claimDaily, claimMission, dailyAvailable, matchXp, missions, missionsReady, nextUnlock, trackMatch } from './progress';
 import { EXCHANGE, PRODUCTS, SPIN, NOADS_DAILY_GEMS, STARTER } from './config';
 import { track, diagnostics, recentEvents } from './analytics';
-import { account, cloudError, cloudState, initCloud, onCloudState, signInError, signInWithGoogle, signOutGoogle } from './cloud';
+import { account, cloudError, cloudState, initCloud, onCloudState, signInError, signInWithGoogle, signOutGoogle, signerSha1 } from './cloud';
 import { APP_VERSION, ONLINE } from './config';
 import { JoinMode, OnlineSession } from './net/online';
 import { ROOM_CODE_CHARS, ROOM_CODE_LEN } from './net/protocol';
@@ -293,6 +293,8 @@ function refreshAccount() {
       $('googleLabel').textContent = 'SIGN OUT'; btn.classList.add('out');
     } else {
       if (st === 'synced') $('acctLine').textContent = `Guest (ID ${a.id.slice(0, 8).toUpperCase()}). Sign in with Google to keep your progress if you change phones.`;
+      // after a failed Google sign-in: show Google's reason and this copy's signing key so it can be matched in Firebase
+      if (signInError) $('acctLine').textContent += `\n\nSign-in error: ${signInError}${signerSha1 ? `\nThis copy's key SHA-1: ${signerSha1}` : ''}`;
       $('googleLabel').textContent = 'SIGN IN WITH GOOGLE'; btn.classList.remove('out');
     }
   });
@@ -308,7 +310,7 @@ $('googleBtn').onclick = async () => {
       track('google_signin', { result: r });
       if (r === 'ok') { sfx.buy(); toast('Signed in! Your progress is safe.'); }
       else if (r === 'switched') { sfx.buy(); toast('Welcome back! Loaded your Google account.'); refreshHome(); }
-      else if (r === 'error') { sfx.denied(); toast(`Couldn't sign in${signInError ? ` (${signInError})` : ''}. Check your connection and try again.`); track('google_signin_error', { reason: signInError.slice(0, 90) }); }
+      else if (r === 'error') { sfx.denied(); toast(`Couldn't sign in with Google. Details are under Account.`); refreshAccount(); track('google_signin_error', { reason: signInError.slice(0, 90) }); }
     }
   } finally { signingIn = false; refreshAccount(); }
 };
