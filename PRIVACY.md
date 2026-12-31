@@ -41,4 +41,4 @@ Laser Cage is not designed for children under 13, and we do not knowingly collec
 If a future version changes what information is used, this policy will be updated before that version is released.
 
 ## Contact
-Questions about this policy: **codespacelab9@gmail.com**
+Questions about this policy: **playlasercage@gmail.com**

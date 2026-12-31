@@ -30,7 +30,7 @@ Online battles with players from other countries are coming soon!
 
 **Category**: Game → Action
 **Tags**: Party, Shooter, Casual, Multiplayer (when online is live)
-**Contact email**: codespacelab9@gmail.com
+**Contact email**: playlasercage@gmail.com
 **Privacy policy URL**: https://github.com/abdurrehman616/laser-cage/blob/main/PRIVACY.md
 
 ## App content answers (Play Console → Policy → App content)

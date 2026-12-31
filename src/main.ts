@@ -319,8 +319,8 @@ $('versionLine').textContent = `Laser Cage v${APP_VERSION}`;
 $('reportBtn').onclick = async () => {
   sfx.click();
   const text = diagnostics({ level: profile.level, matches: profile.stats.matches, cloud: cloudState() });
-  try { await navigator.clipboard.writeText(text); toast('Report copied. Paste it in an email to codespacelab9@gmail.com'); }
-  catch { toast('Email codespacelab9@gmail.com and describe the problem'); }
+  try { await navigator.clipboard.writeText(text); toast('Report copied. Paste it in an email to playlasercage@gmail.com'); }
+  catch { toast('Email playlasercage@gmail.com and describe the problem'); }
   track('bug_report');
 };
 $('optName').addEventListener('change', e => {
