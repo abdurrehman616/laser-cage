@@ -279,29 +279,40 @@ $('settingsBtn').onclick = () => {
   ($('optName') as HTMLInputElement).value = profile.name;
   show('settings');
 };
+/** Spinner on the Google button while the account connects or signs in; null shows the normal button. */
+function googleBusy(label: string | null) {
+  const btn = $('googleBtn') as HTMLButtonElement;
+  btn.classList.toggle('busy', !!label); btn.disabled = !!label; btn.setAttribute('aria-busy', String(!!label));
+  if (label) $('googleLabel').textContent = label;
+}
 function refreshAccount() {
   const st = cloudState(), btn = $('googleBtn');
   btn.hidden = st === 'off';
+  if (signingIn) googleBusy(btn.classList.contains('out') ? 'SIGNING OUT…' : 'SIGNING IN…');
+  else if (st === 'connecting') googleBusy('CONNECTING…');
+  else if (st === 'offline') { googleBusy(null); $('googleLabel').textContent = 'SIGN IN WITH GOOGLE'; btn.classList.remove('out'); }
   $('acctLine').textContent = st === 'off' ? 'Guest. Your progress is saved on this phone.'
     : st === 'connecting' ? 'Connecting to your account…'
     : st === 'offline' ? `Offline. Progress will back up when you're online.${cloudError ? ` (${cloudError})` : ''}`
     : 'Guest. Progress is backed up to the cloud.';
   account().then(a => {
-    if (!a || screen !== 'settings') return;
+    if (screen !== 'settings') return;
+    if (!signingIn && st !== 'connecting') googleBusy(null);
+    if (!a) return;
     if (a.google) {
       $('acctLine').textContent = `Signed in with Google${a.name ? ' as ' + a.name : ''}. Your progress is safe on any phone.`;
-      $('googleLabel').textContent = 'SIGN OUT'; btn.classList.add('out');
+      if (!signingIn) $('googleLabel').textContent = 'SIGN OUT'; btn.classList.add('out');
     } else {
       if (st === 'synced') $('acctLine').textContent = `Guest (ID ${a.id.slice(0, 8).toUpperCase()}). Sign in with Google to keep your progress if you change phones.`;
       // after a failed Google sign-in: show Google's reason and this copy's signing key so it can be matched in Firebase
       if (signInError) $('acctLine').textContent += `\n\nSign-in error: ${signInError}${signerSha1 ? `\nThis copy's key SHA-1: ${signerSha1}` : ''}`;
-      $('googleLabel').textContent = 'SIGN IN WITH GOOGLE'; btn.classList.remove('out');
+      if (!signingIn && st !== 'connecting') $('googleLabel').textContent = 'SIGN IN WITH GOOGLE'; btn.classList.remove('out');
     }
   });
 }
 let signingIn = false;
 $('googleBtn').onclick = async () => {
-  if (signingIn) return; signingIn = true; sfx.click();
+  if (signingIn) return; signingIn = true; sfx.click(); refreshAccount();
   try {
     const a = await account();
     if (a?.google) { await signOutGoogle(); toast('Signed out. You\'re playing as a guest on this phone.'); track('google_signout'); }
